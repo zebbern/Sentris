@@ -84,14 +84,16 @@ export function useUpdateTriageMutation() {
     mutationFn: ({ findingId, data }) => api.findings.updateTriage(findingId, data),
     onMutate: async ({ findingId, data }) => {
       // Cancel in-flight queries so they don't overwrite our optimistic update
-      await qc.cancelQueries({ queryKey: ['findings'] });
+      await qc.cancelQueries({ queryKey: queryKeys.findings.root() });
 
       // Snapshot current findings cache (first matching query)
-      const queriesData = qc.getQueriesData<FindingsResponse>({ queryKey: ['findings'] });
+      const queriesData = qc.getQueriesData<FindingsResponse>({
+        queryKey: queryKeys.findings.root(),
+      });
       const firstMatch = queriesData.find(([, d]) =>
         d?.items?.some((item) => item.id === findingId),
       );
-      const queryKey = firstMatch?.[0] ?? ['findings'];
+      const queryKey = firstMatch?.[0] ?? queryKeys.findings.root();
       const previousData = firstMatch?.[1];
 
       // Optimistically update cache
@@ -135,7 +137,7 @@ export function useUpdateTriageMutation() {
       });
     },
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['findings'] });
+      qc.invalidateQueries({ queryKey: queryKeys.findings.root() });
     },
   });
 }
@@ -147,7 +149,7 @@ export function useBulkTriageMutation() {
   return useMutation<BulkTriageResult, Error, BulkTriage>({
     mutationFn: (data) => api.findings.bulkTriage(data),
     onSuccess: (result) => {
-      qc.invalidateQueries({ queryKey: ['findings'] });
+      qc.invalidateQueries({ queryKey: queryKeys.findings.root() });
 
       if (result.failureCount === 0) {
         toast({

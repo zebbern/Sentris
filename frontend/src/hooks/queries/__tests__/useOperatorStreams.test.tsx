@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { act, cleanup, waitFor } from '@testing-library/react';
-import type { OperatorSessionDetail } from '@sentris/shared';
+import type { OperatorActionView, OperatorSessionDetail } from '@sentris/shared';
 
 import { queryKeys } from '@/lib/queryKeys';
 import type { ExecutionStatusResponse, ExecutionTraceStream } from '@/schemas/execution';
@@ -159,6 +159,63 @@ describe('Operator query streams', () => {
 
     unmount();
     expect(source.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates organization findings once when a durable triage action succeeds', async () => {
+    const source = new MockEventSource();
+    vi.spyOn(api.operator, 'streamSession').mockResolvedValue(source as unknown as EventSource);
+    vi.spyOn(api.operator, 'getSession').mockResolvedValue(session);
+    const queryClient = createTestQueryClient();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    queryClient.setQueryData(queryKeys.operator.session(session.id), session);
+
+    const { unmount } = renderHookWithProviders(() => useOperatorSessionStream(session.id), {
+      queryClient,
+    });
+    await waitFor(() => expect(api.operator.streamSession).toHaveBeenCalledWith(session.id));
+
+    const triageAction: OperatorActionView = {
+      id: '33333333-3333-4333-8333-333333333333',
+      sessionId: session.id,
+      turnId: '44444444-4444-4444-8444-444444444444',
+      toolCallId: 'triage-tool-1',
+      commandName: 'update_finding_triage',
+      effect: 'execute',
+      approvalMode: 'auto',
+      approvalRequired: false,
+      status: 'succeeded',
+      version: 1,
+      arguments: { findingId: 'finding-1', status: 'triaged' },
+      result: {},
+      error: null,
+      runId: null,
+      createdAt: '2026-08-07T10:00:00.000Z',
+      decidedAt: null,
+      completedAt: '2026-08-07T10:00:01.000Z',
+    };
+    const snapshot: OperatorSessionDetail = {
+      ...session,
+      updatedAt: '2026-08-02T10:00:02.000Z',
+      actions: [triageAction],
+    };
+
+    await act(async () => {
+      source.emit('snapshot', { version: 1, session: snapshot });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await waitFor(() =>
+      expect(invalidateQueries).toHaveBeenCalledWith({
+        queryKey: queryKeys.findings.root(),
+      }),
+    );
+    expect(invalidateQueries).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      source.emit('snapshot', { version: 1, session: snapshot });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(invalidateQueries).toHaveBeenCalledTimes(1);
+    unmount();
   });
 
   it('falls back to polling when the session transport reaches EOF', async () => {
