@@ -78,6 +78,9 @@ type RunFindingEvidence =
   | {
       availability: 'available' | 'degraded' | 'unavailable';
       total: number;
+      severityCounts?: Awaited<
+        ReturnType<FindingsQueryService['getFindingStats']>
+      >['severityCounts'];
       degradedReasons: string[];
       items: unknown[];
     }
@@ -780,7 +783,7 @@ export class OperatorCommandService {
     const [result, trace, findings, artifacts, invocation] = await Promise.all([
       this.workflowsService.getRunResult(input.runId, run.temporalRunId, auth),
       this.getRunTraceEvidence(input.runId, auth),
-      this.getRunFindingEvidence(input.runId, auth),
+      this.getRunFindingEvidence(input.runId, auth, true),
       this.getRunArtifactEvidence(input.runId, auth),
       this.getRunInputInspection(input.runId, auth),
     ]);
@@ -988,22 +991,42 @@ export class OperatorCommandService {
   private async getRunFindingEvidence(
     runId: string,
     auth: AuthContext,
+    includeSeverityCounts = false,
   ): Promise<RunFindingEvidence> {
     try {
-      const page = await this.findingsQueryService.listFindings(
-        auth,
-        FindingsQuerySchema.parse({
-          runId,
-          page: 1,
-          pageSize: MAX_RUN_FINDINGS,
-          sortOrder: 'desc',
-          paginationMode: 'offset',
-        }),
-      );
+      const [page, stats] = await Promise.all([
+        this.findingsQueryService.listFindings(
+          auth,
+          FindingsQuerySchema.parse({
+            runId,
+            page: 1,
+            pageSize: MAX_RUN_FINDINGS,
+            sortOrder: 'desc',
+            paginationMode: 'offset',
+          }),
+        ),
+        includeSeverityCounts
+          ? this.findingsQueryService.getFindingStats(auth, { runId }).catch(() => null)
+          : Promise.resolve(undefined),
+      ]);
+      const degradedReasons = new Set(page.degradedReasons);
+      let availability = page.availability;
+      if (includeSeverityCounts && !stats) {
+        availability = 'degraded';
+        degradedReasons.add('severity_counts_unavailable');
+      } else if (stats && stats.total !== page.total) {
+        availability = 'degraded';
+        degradedReasons.add('severity_counts_total_mismatch');
+      } else if (stats && stats.availability !== 'available') {
+        availability = 'degraded';
+        degradedReasons.add('severity_counts_degraded');
+      }
       return {
-        availability: page.availability,
+        availability,
         total: page.total,
-        degradedReasons: page.degradedReasons,
+        ...(stats?.total === page.total &&
+          stats.availability !== 'unavailable' && { severityCounts: stats.severityCounts }),
+        degradedReasons: [...degradedReasons],
         items: page.items.map(({ raw: _raw, ...finding }) =>
           toBoundedJson(finding, MAX_RUN_FINDING_CHARS),
         ),

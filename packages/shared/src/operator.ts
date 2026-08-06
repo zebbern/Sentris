@@ -678,6 +678,16 @@ const OperatorRunFindingEvidenceSchema = z
   .object({
     availability: FindingDataAvailabilitySchema,
     total: z.number().int().nonnegative().nullable(),
+    severityCounts: z
+      .array(
+        z
+          .object({
+            severity: FindingObservationSeveritySchema,
+            count: z.number().int().nonnegative(),
+          })
+          .strict(),
+      )
+      .optional(),
     items: z.array(z.unknown()),
   })
   .passthrough();

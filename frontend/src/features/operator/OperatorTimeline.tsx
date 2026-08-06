@@ -297,11 +297,7 @@ function InvestigationFollowUps({
 
   if (runInput?.success) {
     return (
-      <div className="max-w-full space-y-2 rounded-xl border border-border/70 bg-background/65 p-3 shadow-sm">
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
-          <ListChecks className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          Run details
-        </div>
+      <div className="max-w-full space-y-2">
         <OperatorRunEvidenceCard
           runId={runInput.data.runId}
           result={action.result}
