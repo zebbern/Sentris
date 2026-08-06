@@ -969,8 +969,34 @@ describe('OperatorTimeline', () => {
           trace: { availability: 'available', totalEvents: 12, failedEventCount: 1 },
           findings: {
             availability: 'available',
-            total: 1,
-            items: [{ id: findingId, name: 'Exposed package token', severity: 'high' }],
+            total: 5,
+            severityCounts: [
+              { severity: 'critical', count: 0 },
+              { severity: 'high', count: 2 },
+              { severity: 'medium', count: 3 },
+              { severity: 'low', count: 0 },
+              { severity: 'info', count: 0 },
+              { severity: 'none', count: 0 },
+            ],
+            items: [
+              { id: findingId, name: 'Exposed package token', severity: 'high' },
+              {
+                id: 'fo_v1_operator-evidence-2',
+                name: 'Code injection',
+                severity: 'high',
+              },
+              {
+                id: 'fo_v1_operator-evidence-3',
+                name: 'Prototype pollution',
+                severity: 'medium',
+              },
+              { id: 'fo_v1_operator-evidence-4', name: 'ReDoS', severity: 'medium' },
+              {
+                id: 'fo_v1_operator-evidence-5',
+                name: 'Unsafe property path',
+                severity: 'medium',
+              },
+            ],
           },
           artifacts: {
             availability: 'available',
@@ -1016,14 +1042,24 @@ describe('OperatorTimeline', () => {
     );
 
     expect(screen.getByRole('region', { name: 'Recorded run results' })).toBeInTheDocument();
+    expect(screen.queryByText('Run details')).not.toBeInTheDocument();
+    expect(screen.getByText('Showing 3 of 5')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filter by Critical: 0 findings' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Filter by High: 2 findings' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Filter by Medium: 3 findings' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filter by Low: 0 findings' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Filter by Info: 0 findings' })).toBeDisabled();
+    expect(screen.queryByText('Very Low')).not.toBeInTheDocument();
     expect(screen.getByText('Exposed package token')).toBeInTheDocument();
+    expect(screen.queryByText('ReDoS')).not.toBeInTheDocument();
     expect(screen.getByText('report.json')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /view all/i })).toHaveAttribute(
       'href',
       `/findings?runId=${runId}`,
     );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Inspect' })[0]!);
     expect(onRunCommand).toHaveBeenCalledWith({
       message: `Inspect finding ${findingId}`,
       directCommand: {
@@ -1031,6 +1067,19 @@ describe('OperatorTimeline', () => {
         arguments: { findingId },
       },
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more findings' }));
+    expect(screen.getByText('ReDoS')).toBeInTheDocument();
+    expect(screen.getByText('Unsafe property path')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show fewer findings' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by Medium: 3 findings' }));
+    expect(screen.getByText('Showing 3 of 3 Medium')).toBeInTheDocument();
+    expect(screen.queryByText('Exposed package token')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /view all/i })).toHaveAttribute(
+      'href',
+      `/findings?runId=${runId}&severity=medium`,
+    );
   });
 
   it('collapses recovered input-change argument failures behind the reviewed proposal', () => {

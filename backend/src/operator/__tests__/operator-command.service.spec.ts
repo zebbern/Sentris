@@ -74,6 +74,12 @@ describe('OperatorCommandService', () => {
         schemaCoverage: { canonical: 0, legacy: 0, invalid: 0 },
         degradedReasons: [],
       }),
+      getFindingStats: vi.fn().mockResolvedValue({
+        severityCounts: [],
+        total: 0,
+        availability: 'available',
+        schemaCoverage: { canonical: 0, legacy: 0, invalid: 0 },
+      }),
       getFinding: vi.fn(),
     };
     triage = { upsertTriage: vi.fn() };
@@ -977,6 +983,12 @@ describe('OperatorCommandService', () => {
       schemaCoverage: { canonical: 1, legacy: 0, invalid: 0 },
       degradedReasons: [],
     });
+    findings.getFindingStats.mockResolvedValue({
+      severityCounts: [{ severity: 'high', count: 1 }],
+      total: 1,
+      availability: 'available',
+      schemaCoverage: { canonical: 1, legacy: 0, invalid: 0 },
+    });
     artifacts.listRunArtifacts.mockResolvedValue({
       runId,
       artifacts: [
@@ -1085,6 +1097,7 @@ describe('OperatorCommandService', () => {
         paginationMode: 'offset',
       }),
     );
+    expect(findings.getFindingStats).toHaveBeenCalledWith(auth, { runId });
     expect(result.diagnostics.trace).toEqual(
       expect.objectContaining({
         availability: 'available',
@@ -1099,6 +1112,7 @@ describe('OperatorCommandService', () => {
       expect.objectContaining({
         availability: 'available',
         total: 1,
+        severityCounts: [{ severity: 'high', count: 1 }],
         items: [expect.objectContaining({ id: FINDING_ID })],
       }),
     );
@@ -1275,7 +1289,6 @@ describe('OperatorCommandService', () => {
         degradedReasons: [],
       }),
     );
-
     const response = await service.execute({
       commandName: 'compare_runs',
       arguments: { sourceRunId, candidateRunId },

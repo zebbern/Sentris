@@ -41,16 +41,7 @@ import {
   FindingsStatsQuerySchema,
   FindingsStatsResponseDto,
 } from './dto/findings-stats.dto';
-import { FINDINGS_NORMALIZED_SEVERITY_FIELD } from './findings-index-template';
-import {
-  buildFindingFilter,
-  buildFindingSchemaCoverageAggregation,
-  FINDING_SCHEMA_COVERAGE_AGGREGATION_KEY,
-  isFindingSchemaCoverageComplete,
-  mapFindingHitWithCompatibility,
-  parseExactFindingSeverityCounts,
-  readFindingSchemaCoverage,
-} from './finding-query';
+import { buildFindingFilter, mapFindingHitWithCompatibility } from './finding-query';
 import { findingsUnavailable } from './findings-unavailable';
 import { InvalidFindingPageCursorError } from './finding-pagination';
 import { FindingsQueryService } from './findings-query.service';
@@ -118,68 +109,7 @@ export class FindingsController {
     @CurrentAuth() auth: AuthContext | null,
     @Query(new ZodValidationPipe(FindingsStatsQuerySchema)) query: FindingsStatsQueryDto,
   ): Promise<FindingsStatsResponseDto> {
-    this.requireAuth(auth);
-
-    if (!this.securityAnalyticsService.isAvailable()) {
-      throw findingsUnavailable('Analytics service is not available');
-    }
-
-    this.auditLogService.recordBestEffort(auth, {
-      action: 'findings.stats',
-      resourceType: 'analytics',
-      resourceId: null,
-      resourceName: null,
-      metadata: null,
-    });
-
-    const ownedScopeRunIds = await this.findingsQueryService.resolveOwnedScopeRunIds(
-      auth.organizationId,
-      query.scopeId,
-    );
-    const opensearchQuery = buildFindingFilter(query, { ownedScopeRunIds });
-    const usesProjection = Boolean(query.triageStatus || query.assigneeUserId);
-    const [projectionHealth, storageIdIntegrity] = await Promise.all([
-      usesProjection
-        ? this.findingsQueryService.getProjectionHealth(auth.organizationId)
-        : undefined,
-      this.findingsQueryService.getStorageIdIntegrityHealth(auth.organizationId),
-    ]);
-
-    try {
-      const result = await this.securityAnalyticsService.queryFindings(auth.organizationId, {
-        query: opensearchQuery,
-        size: 0,
-        aggs: {
-          severity_counts: {
-            terms: { field: FINDINGS_NORMALIZED_SEVERITY_FIELD, size: 10 },
-          },
-          [FINDING_SCHEMA_COVERAGE_AGGREGATION_KEY]: buildFindingSchemaCoverageAggregation(),
-        },
-      });
-
-      const severityCounts = parseExactFindingSeverityCounts(result.aggregations, result.total);
-      const schemaCoverage = readFindingSchemaCoverage(result.aggregations, result.total);
-
-      return {
-        severityCounts,
-        total: result.total,
-        availability:
-          projectionHealth?.availability === 'degraded' ||
-          storageIdIntegrity.availability === 'degraded' ||
-          !isFindingSchemaCoverageComplete(schemaCoverage, result.total) ||
-          schemaCoverage.invalid > 0
-            ? 'degraded'
-            : 'available',
-        ...(projectionHealth && { projectionHealth }),
-        schemaCoverage: schemaCoverage ?? {
-          canonical: 0,
-          legacy: 0,
-          invalid: 0,
-        },
-      };
-    } catch (error) {
-      this.throwUnavailable('Failed to query findings stats', error);
-    }
+    return this.findingsQueryService.getFindingStats(auth, query);
   }
 
   @Get('export')
