@@ -1,15 +1,17 @@
 import {
+  FindingTriageStatusSchema,
   OperatorRunFindingSummarySchema,
   OperatorRunInspectionResultSchema,
   type ArtifactMetadata,
 } from '@sentris/shared';
 import {
   Archive,
+  Bot,
+  ChevronRight,
   Download,
   ExternalLink,
   FileText,
   Loader2,
-  Search,
   ShieldAlert,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -19,7 +21,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SeverityBadge } from '@/features/findings/SeverityBadge';
 import { useDownloadArtifact, useRunArtifacts } from '@/hooks/queries/useArtifactQueries';
+import { useFindingDetailQuery } from '@/hooks/queries/useFindingsQueries';
 import { getSeverityBackgroundClass } from '@/lib/severityStyles';
+import type { FindingDetailResponse } from '@/services/api';
 
 import type { OperatorRunCommandRequest } from './OperatorRunActivity';
 
@@ -47,6 +51,7 @@ export function OperatorRunEvidenceCard({
 }: OperatorRunEvidenceCardProps) {
   const [selectedSeverity, setSelectedSeverity] = useState<RunSeverityFilter | null>(null);
   const [showAllFindings, setShowAllFindings] = useState(false);
+  const [expandedFindingId, setExpandedFindingId] = useState<string | null>(null);
   const inspection = OperatorRunInspectionResultSchema.safeParse(result);
   const recordedArtifacts =
     inspection.success && inspection.data.diagnostics?.artifacts?.availability === 'available'
@@ -54,6 +59,7 @@ export function OperatorRunEvidenceCard({
       : undefined;
   const artifactsQuery = useRunArtifacts(recordedArtifacts === undefined ? runId : undefined);
   const downloadArtifact = useDownloadArtifact();
+  const expandedFindingQuery = useFindingDetailQuery(expandedFindingId);
 
   if (!inspection.success || !inspection.data.terminal || !inspection.data.diagnostics) return null;
 
@@ -124,6 +130,7 @@ export function OperatorRunEvidenceCard({
           onSelect={(severity) => {
             setSelectedSeverity((current) => (current === severity ? null : severity));
             setShowAllFindings(false);
+            setExpandedFindingId(null);
           }}
         />
       ) : null}
@@ -152,40 +159,24 @@ export function OperatorRunEvidenceCard({
             </Button>
           </div>
           {visibleFindingItems.length > 0 ? (
-            visibleFindingItems.map((finding) => (
-              <div
-                key={finding.id}
-                className="flex flex-wrap items-center gap-2 rounded border border-border/60 bg-card/40 px-2 py-1.5"
-              >
-                <SeverityBadge severity={finding.severity} />
-                <Link
-                  to={`/findings?findingId=${encodeURIComponent(finding.id)}`}
-                  className="min-w-0 flex-1 truncate text-[11px] font-medium hover:text-primary"
-                  title={finding.name ?? finding.id}
-                >
-                  {finding.name ?? finding.id}
-                </Link>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 gap-1 px-1.5 text-[10px]"
+            visibleFindingItems.map((finding) => {
+              const isExpanded = expandedFindingId === finding.id;
+              return (
+                <FindingResultRow
+                  key={finding.id}
+                  finding={finding}
+                  isExpanded={isExpanded}
+                  detail={isExpanded ? expandedFindingQuery.data : undefined}
+                  isLoading={isExpanded && expandedFindingQuery.isLoading}
+                  error={isExpanded ? expandedFindingQuery.error : null}
                   disabled={disabled}
-                  onClick={() =>
-                    onCommand({
-                      message: `Inspect finding ${finding.id}`,
-                      directCommand: {
-                        commandName: 'get_finding',
-                        arguments: { findingId: finding.id },
-                      },
-                    })
+                  onToggle={() =>
+                    setExpandedFindingId((current) => (current === finding.id ? null : finding.id))
                   }
-                >
-                  <Search className="h-3 w-3" aria-hidden="true" />
-                  Inspect
-                </Button>
-              </div>
-            ))
+                  onCommand={onCommand}
+                />
+              );
+            })
           ) : (
             <p className="text-[11px] text-muted-foreground">
               {selectedSeverityLabel
@@ -201,7 +192,10 @@ export function OperatorRunEvidenceCard({
                 size="sm"
                 variant="ghost"
                 className="h-6 px-1.5 text-[10px]"
-                onClick={() => setShowAllFindings((current) => !current)}
+                onClick={() => {
+                  setShowAllFindings((current) => !current);
+                  setExpandedFindingId(null);
+                }}
               >
                 {showAllFindings
                   ? 'Show fewer findings'
@@ -235,6 +229,224 @@ export function OperatorRunEvidenceCard({
       ) : null}
     </section>
   );
+}
+
+function FindingResultRow({
+  finding,
+  isExpanded,
+  detail,
+  isLoading,
+  error,
+  disabled,
+  onToggle,
+  onCommand,
+}: {
+  finding: { id: string; name?: string; severity?: string };
+  isExpanded: boolean;
+  detail: FindingDetailResponse | undefined;
+  isLoading: boolean;
+  error: Error | null;
+  disabled: boolean;
+  onToggle: () => void;
+  onCommand: (request: OperatorRunCommandRequest) => void;
+}) {
+  const label = finding.name ?? finding.id;
+
+  return (
+    <div className="overflow-hidden rounded border border-border/60 bg-card/40">
+      <div className="flex min-w-0 items-center gap-1 px-1 py-1">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-expanded={isExpanded}
+          aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${label}`}
+          onClick={onToggle}
+        >
+          <ChevronRight
+            className={`h-3 w-3 shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-90' : ''}`}
+            aria-hidden="true"
+          />
+          <SeverityBadge severity={finding.severity} />
+          <span className="min-w-0 flex-1 truncate text-[11px] font-medium" title={label}>
+            {label}
+          </span>
+        </button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-6 shrink-0 gap-1 px-1.5 text-[10px]"
+          disabled={disabled}
+          aria-label={`Ask Operator about ${label}`}
+          onClick={() =>
+            onCommand({
+              message: `Inspect finding ${finding.id}`,
+              directCommand: {
+                commandName: 'get_finding',
+                arguments: { findingId: finding.id },
+              },
+            })
+          }
+        >
+          <Bot className="h-3 w-3" aria-hidden="true" />
+          Ask Operator
+        </Button>
+      </div>
+
+      {isExpanded ? (
+        <div className="border-t border-border/60 bg-background/45 px-2.5 py-2">
+          {isLoading ? (
+            <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              Loading finding details…
+            </p>
+          ) : error ? (
+            <p role="alert" className="text-[10px] text-destructive">
+              Finding details could not be loaded.{' '}
+              <Link
+                to={`/findings?findingId=${encodeURIComponent(finding.id)}`}
+                className="font-medium underline underline-offset-2"
+              >
+                Open the full finding
+              </Link>{' '}
+              to retry.
+            </p>
+          ) : detail ? (
+            <FindingInlineDetails finding={detail} disabled={disabled} onCommand={onCommand} />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FindingInlineDetails({
+  finding,
+  disabled,
+  onCommand,
+}: {
+  finding: FindingDetailResponse;
+  disabled: boolean;
+  onCommand: (request: OperatorRunCommandRequest) => void;
+}) {
+  const statusResult = FindingTriageStatusSchema.safeParse(finding.triage?.status ?? 'new');
+  const status = statusResult.success ? statusResult.data : 'new';
+  const description = readFindingText(finding.raw, ['description']);
+  const remediation = readFindingText(finding.raw, ['remediation', 'recommendation', 'solution']);
+  const evidence = formatFindingEvidence(finding.raw.evidence);
+  const canAcceptRisk = status === 'new' || status === 'triaged' || status === 'in_progress';
+  const canMarkFixed = status === 'in_progress';
+
+  return (
+    <div className="space-y-2">
+      <dl className="grid gap-1.5 text-[10px] sm:grid-cols-3">
+        {[
+          ['Asset', finding.asset_key ?? 'Unknown'],
+          ['Status', status.split('_').join(' ')],
+          ['Source', finding.workflow_name ?? finding.component_id ?? 'Unknown'],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            className="min-w-0 rounded border border-border/50 bg-card/40 px-2 py-1.5"
+          >
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="truncate font-medium capitalize text-foreground" title={value}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {description ? <FindingDetailText label="Description" value={description} /> : null}
+      {evidence ? <FindingDetailText label="Evidence" value={evidence} mono /> : null}
+      {remediation ? <FindingDetailText label="Remediation" value={remediation} /> : null}
+
+      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <Button asChild type="button" size="sm" variant="outline" className="h-6 gap-1 text-[10px]">
+          <Link to={`/findings?findingId=${encodeURIComponent(finding.id)}`}>
+            Open finding
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </Link>
+        </Button>
+        {canMarkFixed ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-6 text-[10px]"
+            disabled={disabled}
+            onClick={() =>
+              onCommand({
+                message: `Mark finding ${finding.id} as fixed`,
+                directCommand: {
+                  commandName: 'update_finding_triage',
+                  arguments: { findingId: finding.id, status: 'fixed' },
+                },
+              })
+            }
+          >
+            Mark fixed
+          </Button>
+        ) : null}
+        {canAcceptRisk ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-6 text-[10px]"
+            disabled={disabled}
+            onClick={() =>
+              onCommand({
+                message: `Accept risk for finding ${finding.id}`,
+                directCommand: {
+                  commandName: 'update_finding_triage',
+                  arguments: { findingId: finding.id, status: 'accepted_risk' },
+                },
+              })
+            }
+          >
+            Accept risk
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function FindingDetailText({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="space-y-0.5 text-[10px]">
+      <span className="font-medium text-muted-foreground">{label}</span>
+      <p
+        className={`max-h-28 overflow-auto whitespace-pre-wrap break-words text-foreground ${mono ? 'font-mono' : ''}`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function readFindingText(raw: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const value = raw[key];
+    if (typeof value === 'string' && value.trim().length > 0) return value.trim();
+  }
+  return null;
+}
+
+function formatFindingEvidence(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const rendered = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  if (!rendered) return null;
+  return rendered.length > 800 ? `${rendered.slice(0, 800)}…` : rendered;
 }
 
 function SeverityBreakdown({
