@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import type { OperatorActionView, OperatorMessageView, OperatorTurnView } from '@sentris/shared';
 
-import { renderWithProviders } from '@/test/render-with-providers';
+import { queryKeys } from '@/lib/queryKeys';
+import { createTestQueryClient, renderWithProviders } from '@/test/render-with-providers';
 
 import { OperatorTimeline } from '../OperatorTimeline';
 
@@ -948,6 +949,31 @@ describe('OperatorTimeline', () => {
     const onRunCommand = mock(() => {});
     const runId = 'sentris-run-evidence';
     const findingId = 'fo_v1_operator-evidence';
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(queryKeys.findings.detail(findingId), {
+      id: findingId,
+      timestamp: '2026-08-02T10:00:01.000Z',
+      severity: 'high',
+      name: 'Exposed package token',
+      asset_key: 'lodash@4.17.20',
+      workflow_name: 'NPM Dependency CVE Hunt',
+      run_id: runId,
+      component_id: 'osv.query',
+      node_ref: 'query-osv',
+      raw: {
+        description: 'A vulnerable package version is installed.',
+        evidence: { advisory: 'GHSA-example', installedVersion: '4.17.20' },
+        remediation: 'Upgrade lodash to 4.18.0 or later.',
+      },
+      availability: 'available',
+      triage: {
+        status: 'new',
+        assigneeUserId: null,
+        severityOverride: null,
+        notes: null,
+        updatedAt: '2026-08-02T10:00:01.000Z',
+      },
+    });
     const inspectionAction: OperatorActionView = {
       ...pendingAction,
       id: 'inspection-action',
@@ -1038,7 +1064,7 @@ describe('OperatorTimeline', () => {
         onDecision={mock(() => {})}
         onRunCommand={onRunCommand}
       />,
-      { initialEntries: ['/operator/session-1'] },
+      { initialEntries: ['/operator/session-1'], queryClient },
     );
 
     expect(screen.getByRole('region', { name: 'Recorded run results' })).toBeInTheDocument();
@@ -1059,12 +1085,34 @@ describe('OperatorTimeline', () => {
       'href',
       `/findings?runId=${runId}`,
     );
-    fireEvent.click(screen.getAllByRole('button', { name: 'Inspect' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Show details for Exposed package token' }));
+    expect(screen.getByText('lodash@4.17.20')).toBeInTheDocument();
+    expect(screen.getByText('A vulnerable package version is installed.')).toBeInTheDocument();
+    expect(screen.getByText(/GHSA-example/)).toBeInTheDocument();
+    expect(screen.getByText('Upgrade lodash to 4.18.0 or later.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open finding' })).toHaveAttribute(
+      'href',
+      `/findings?findingId=${encodeURIComponent(findingId)}`,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask Operator about Exposed package token' }),
+    );
     expect(onRunCommand).toHaveBeenCalledWith({
       message: `Inspect finding ${findingId}`,
       directCommand: {
         commandName: 'get_finding',
         arguments: { findingId },
+      },
+    });
+    onRunCommand.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accept risk' }));
+    expect(onRunCommand).toHaveBeenCalledWith({
+      message: `Accept risk for finding ${findingId}`,
+      directCommand: {
+        commandName: 'update_finding_triage',
+        arguments: { findingId, status: 'accepted_risk' },
       },
     });
 
