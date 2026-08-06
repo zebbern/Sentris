@@ -161,7 +161,7 @@ describe('Operator query streams', () => {
     expect(source.close).toHaveBeenCalledTimes(1);
   });
 
-  it('invalidates organization findings once when a durable triage action succeeds', async () => {
+  it('invalidates organization findings once per durable triage action', async () => {
     const source = new MockEventSource();
     vi.spyOn(api.operator, 'streamSession').mockResolvedValue(source as unknown as EventSource);
     vi.spyOn(api.operator, 'getSession').mockResolvedValue(session);
@@ -193,10 +193,16 @@ describe('Operator query streams', () => {
       decidedAt: null,
       completedAt: '2026-08-07T10:00:01.000Z',
     };
+    const secondTriageAction: OperatorActionView = {
+      ...triageAction,
+      id: '55555555-5555-4555-8555-555555555555',
+      toolCallId: 'triage-tool-2',
+      arguments: { findingId: 'finding-2', status: 'triaged' },
+    };
     const snapshot: OperatorSessionDetail = {
       ...session,
       updatedAt: '2026-08-02T10:00:02.000Z',
-      actions: [triageAction],
+      actions: [triageAction, secondTriageAction],
     };
 
     await act(async () => {
@@ -208,13 +214,13 @@ describe('Operator query streams', () => {
         queryKey: queryKeys.findings.root(),
       }),
     );
-    expect(invalidateQueries).toHaveBeenCalledTimes(1);
+    expect(invalidateQueries).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       source.emit('snapshot', { version: 1, session: snapshot });
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(invalidateQueries).toHaveBeenCalledTimes(1);
+    expect(invalidateQueries).toHaveBeenCalledTimes(2);
     unmount();
   });
 
