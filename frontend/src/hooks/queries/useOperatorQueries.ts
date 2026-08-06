@@ -255,7 +255,6 @@ export function useOperatorSessionStream(sessionId: string | undefined) {
       tracked.actionIds = new Set();
     }
 
-    let findingsChanged = false;
     for (const action of actions) {
       if (
         action.status !== 'succeeded' ||
@@ -264,13 +263,8 @@ export function useOperatorSessionStream(sessionId: string | undefined) {
       ) {
         continue;
       }
+      if (!OperatorUpdateFindingTriageInputSchema.safeParse(action.arguments).success) continue;
       tracked.actionIds.add(action.id);
-      if (OperatorUpdateFindingTriageInputSchema.safeParse(action.arguments).success) {
-        findingsChanged = true;
-      }
-    }
-
-    if (findingsChanged) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.findings.root() });
     }
   }, [query.data?.actions, queryClient, sessionId]);
