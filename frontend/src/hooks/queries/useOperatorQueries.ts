@@ -7,6 +7,7 @@ import {
   OperatorSessionStreamErrorSchema,
   OperatorSessionStreamReadySchema,
   OperatorSessionStreamSnapshotSchema,
+  OperatorUpdateFindingTriageInputSchema,
   TERMINAL_STATUSES,
   type OperatorActionDecision,
   type OperatorCreateSession,
@@ -239,7 +240,40 @@ export function useOperatorSessionStream(sessionId: string | undefined) {
     sessionId ? 'connecting' : 'closed',
   );
   const query = useOperatorSessionQuery(sessionId, streamState);
+  const invalidatedFindingActionsRef = useRef<{
+    sessionId: string | undefined;
+    actionIds: Set<string>;
+  }>({ sessionId: undefined, actionIds: new Set() });
 
+  useEffect(() => {
+    const actions = query.data?.actions;
+    if (!sessionId || !actions) return;
+
+    const tracked = invalidatedFindingActionsRef.current;
+    if (tracked.sessionId !== sessionId) {
+      tracked.sessionId = sessionId;
+      tracked.actionIds = new Set();
+    }
+
+    let findingsChanged = false;
+    for (const action of actions) {
+      if (
+        action.status !== 'succeeded' ||
+        action.commandName !== 'update_finding_triage' ||
+        tracked.actionIds.has(action.id)
+      ) {
+        continue;
+      }
+      tracked.actionIds.add(action.id);
+      if (OperatorUpdateFindingTriageInputSchema.safeParse(action.arguments).success) {
+        findingsChanged = true;
+      }
+    }
+
+    if (findingsChanged) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.findings.root() });
+    }
+  }, [query.data?.actions, queryClient, sessionId]);
   useEffect(() => {
     if (!sessionId) {
       setStreamState('closed');
