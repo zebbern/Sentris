@@ -38,7 +38,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MarkdownView } from '@/components/ui/markdown';
 import { cn } from '@/lib/utils';
-import { OperatorRunActivity, type OperatorRunCommandRequest } from './OperatorRunActivity';
+import { OperatorRunActivity, type OperatorRunCommandHandler } from './OperatorRunActivity';
 import { OperatorRunEvidenceCard } from './OperatorRunEvidenceCard';
 import { OperatorRunComparisonCard } from './OperatorRunComparisonCard';
 import { OperatorRunInputProposalCard } from './OperatorRunInputProposalCard';
@@ -286,7 +286,7 @@ function InvestigationFollowUps({
   actions: OperatorActionView[];
   disabled: boolean;
   showRunActivity: boolean;
-  onCommand: (request: OperatorRunCommandRequest) => void;
+  onCommand: OperatorRunCommandHandler;
 }) {
   const runInput =
     action.commandName === 'get_run' ? OperatorGetRunInputSchema.safeParse(action.arguments) : null;
@@ -380,7 +380,7 @@ interface ActionEventProps {
     decision: 'approved' | 'rejected',
     response?: OperatorUserInputResponse,
   ) => void;
-  onRunCommand: (request: OperatorRunCommandRequest) => void;
+  onRunCommand: OperatorRunCommandHandler;
   onRunSavedWorkflow: (workflow: OperatorWorkflowRunSelection) => void;
   workflowDrafts: OperatorWorkflowDraftDetail[];
   appliedDraftIds: ReadonlySet<string>;
@@ -832,7 +832,7 @@ interface OperatorTimelineProps {
     decision: 'approved' | 'rejected',
     response?: OperatorUserInputResponse,
   ) => void;
-  onRunCommand?: (request: OperatorRunCommandRequest) => void;
+  onRunCommand?: OperatorRunCommandHandler;
   onRunSavedWorkflow?: (workflow: OperatorWorkflowRunSelection) => void;
   pendingCancelTurnId?: string;
   onCancelTurn?: (turnId: string) => void;
@@ -848,7 +848,7 @@ export function OperatorTimeline({
   runCommandDisabled = false,
   workflowDrafts = [],
   onDecision,
-  onRunCommand = () => {},
+  onRunCommand = () => undefined,
   onRunSavedWorkflow = () => {},
   pendingCancelTurnId,
   onCancelTurn = () => {},

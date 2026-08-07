@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { OperatorActionView, OperatorMessageView, OperatorTurnView } from '@sentris/shared';
 import {
   createContext,
@@ -884,7 +884,7 @@ describe('OperatorTimeline', () => {
   });
 
   it('starts the saved improved version with the original run inputs only after a click', () => {
-    const onRunCommand = mock(() => {});
+    const onRunCommand = mock(() => undefined);
     const sourceRunId = 'sentris-run-source';
     const workflowId = '22222222-2222-4222-8222-222222222222';
     const versionId = '33333333-3333-4333-8333-333333333333';
@@ -929,7 +929,7 @@ describe('OperatorTimeline', () => {
   });
 
   it('renders a structured run comparison and offers revision of the candidate', () => {
-    const onRunCommand = mock(() => {});
+    const onRunCommand = mock(() => undefined);
     const comparisonAction: OperatorActionView = {
       ...pendingAction,
       id: 'compare-action',
@@ -1038,8 +1038,8 @@ describe('OperatorTimeline', () => {
     });
   });
 
-  it('edits recorded finding triage through one durable action', () => {
-    const onRunCommand = mock(() => {});
+  it('edits recorded finding triage through one durable action', async () => {
+    const onRunCommand = mock(() => Promise.resolve<boolean | undefined>(undefined));
     const runId = 'sentris-run-evidence';
     const findingId = 'fo_v1_operator-evidence';
     const queryClient = createTestQueryClient();
@@ -1227,6 +1227,14 @@ describe('OperatorTimeline', () => {
     expect(screen.getByRole('option', { name: 'Triaged' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Verified' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: 'Triaged' }));
+    onRunCommand.mockImplementationOnce(() => Promise.reject(new Error('Turn creation failed')));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save changes' })).not.toBeDisabled(),
+    );
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('Triaged');
+    expect(screen.getByLabelText('Notes')).toHaveValue('Needs owner review.');
+
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(onRunCommand).toHaveBeenCalledWith({
       message: `Update triage for finding ${findingId}`,
@@ -1345,7 +1353,7 @@ describe('OperatorTimeline', () => {
   });
 
   it('collapses recovered input-change argument failures behind the reviewed proposal', () => {
-    const onRunCommand = mock(() => {});
+    const onRunCommand = mock(() => undefined);
     const sourceRunId = 'sentris-run-source';
     const workflowId = '22222222-2222-4222-8222-222222222222';
     const versionId = '33333333-3333-4333-8333-333333333333';
