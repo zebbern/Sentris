@@ -7,7 +7,14 @@ import { createTestQueryClient, renderWithProviders } from '@/test/render-with-p
 
 import { OperatorTimeline } from '../OperatorTimeline';
 
-afterEach(cleanup);
+const nativeEvent = globalThis.Event;
+const nativeCustomEvent = globalThis.CustomEvent;
+
+afterEach(() => {
+  globalThis.Event = nativeEvent;
+  globalThis.CustomEvent = nativeCustomEvent;
+  cleanup();
+});
 
 const messages: OperatorMessageView[] = [
   {
@@ -945,12 +952,14 @@ describe('OperatorTimeline', () => {
     });
   });
 
-  it('renders recorded run evidence with deterministic finding and artifact actions', () => {
+  it('edits recorded finding triage through one durable action', () => {
+    globalThis.Event = window.Event;
+    globalThis.CustomEvent = window.CustomEvent;
     const onRunCommand = mock(() => {});
     const runId = 'sentris-run-evidence';
     const findingId = 'fo_v1_operator-evidence';
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.findings.detail(findingId), {
+    const findingDetail = {
       id: findingId,
       timestamp: '2026-08-02T10:00:01.000Z',
       severity: 'high',
@@ -970,9 +979,21 @@ describe('OperatorTimeline', () => {
         status: 'new',
         assigneeUserId: null,
         severityOverride: null,
-        notes: null,
+        notes: 'Needs owner review.',
         updatedAt: '2026-08-02T10:00:01.000Z',
       },
+    } as const;
+    queryClient.setQueryData(queryKeys.findings.detail(findingId), findingDetail);
+    queryClient.setQueryData(queryKeys.orgMembers.all(), {
+      members: [
+        {
+          userId: 'user-1',
+          displayName: 'Application Security',
+          email: 'appsec@example.com',
+          role: 'MEMBER',
+          avatarUrl: null,
+        },
+      ],
     });
     const inspectionAction: OperatorActionView = {
       ...pendingAction,
@@ -1055,17 +1076,21 @@ describe('OperatorTimeline', () => {
       content: 'The run completed with one finding and one artifact.',
       createdAt: '2026-08-02T10:00:02.000Z',
     };
-
-    renderWithProviders(
+    const timeline = (actions: OperatorActionView[], active = false) => (
       <OperatorTimeline
         messages={[summaryMessage]}
-        actions={[inspectionAction]}
-        isActive={false}
+        actions={actions}
+        isActive={active}
+        runCommandDisabled={active}
         onDecision={mock(() => {})}
         onRunCommand={onRunCommand}
-      />,
-      { initialEntries: ['/operator/session-1'], queryClient },
+      />
     );
+
+    const { rerender } = renderWithProviders(timeline([inspectionAction]), {
+      initialEntries: ['/operator/session-1'],
+      queryClient,
+    });
 
     expect(screen.getByRole('region', { name: 'Recorded run results' })).toBeInTheDocument();
     expect(screen.queryByText('Run details')).not.toBeInTheDocument();
@@ -1107,14 +1132,84 @@ describe('OperatorTimeline', () => {
     });
     onRunCommand.mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Accept risk' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit triage' }));
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('New');
+    expect(screen.getByRole('combobox', { name: 'Select assignee' })).toHaveTextContent(
+      'Unassigned',
+    );
+    expect(screen.getByLabelText('Notes')).toHaveValue('Needs owner review.');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status' }), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { name: 'Triaged' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Verified' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Triaged' }));
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Select assignee' }));
+    fireEvent.click(screen.getByRole('button', { name: /Application Security/ }));
+    fireEvent.change(screen.getByLabelText('Notes'), {
+      target: { value: 'Owned by application security.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(onRunCommand).toHaveBeenCalledWith({
-      message: `Accept risk for finding ${findingId}`,
+      message: `Update triage for finding ${findingId}`,
       directCommand: {
         commandName: 'update_finding_triage',
-        arguments: { findingId, status: 'accepted_risk' },
+        arguments: {
+          findingId,
+          status: 'triaged',
+          assigneeUserId: 'user-1',
+          notes: 'Owned by application security.',
+        },
       },
     });
+
+    const triageAction: OperatorActionView = {
+      ...pendingAction,
+      id: 'triage-action',
+      turnId: 'triage-turn',
+      commandName: 'update_finding_triage',
+      effect: 'execute',
+      approvalRequired: false,
+      status: 'executing',
+      arguments: {
+        findingId,
+        status: 'triaged',
+        assigneeUserId: 'user-1',
+        notes: 'Owned by application security.',
+      },
+      error: null,
+    };
+    rerender(timeline([inspectionAction, triageAction], true));
+    expect(screen.getByText('Updating triage…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+    rerender(
+      timeline([
+        inspectionAction,
+        { ...triageAction, status: 'failed', error: 'Triage projection failed' },
+      ]),
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Triage update failed: Triage projection failed',
+    );
+    expect(screen.getByLabelText('Notes')).toHaveValue('Owned by application security.');
+
+    queryClient.setQueryData(queryKeys.findings.detail(findingId), {
+      ...findingDetail,
+      triage: {
+        ...findingDetail.triage,
+        status: 'triaged',
+        assigneeUserId: 'user-1',
+        notes: 'Owned by application security.',
+      },
+    });
+    rerender(timeline([inspectionAction, { ...triageAction, status: 'succeeded' }]));
+    expect(screen.getByText('Triage updated.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(screen.getByText('triaged')).toBeInTheDocument();
+    expect(screen.getByText('Application Security')).toBeInTheDocument();
+    expect(screen.getByText('Owned by application security.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more findings' }));
     expect(screen.getByText('ReDoS')).toBeInTheDocument();
