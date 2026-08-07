@@ -360,12 +360,19 @@ function FindingInlineDetails({
     : 'Unassigned';
   const notes = finding.triage?.notes ?? null;
   const [isEditingTriage, setIsEditingTriage] = useState(false);
+  const [triageActionIdAtEditorOpen, setTriageActionIdAtEditorOpen] = useState<string | null>(null);
+  const [hasSubmittedTriage, setHasSubmittedTriage] = useState(false);
 
   useEffect(() => {
-    if (isEditingTriage && findingMatchesTriageAction(finding, triageAction)) {
+    if (
+      isEditingTriage &&
+      hasSubmittedTriage &&
+      triageAction?.id !== triageActionIdAtEditorOpen &&
+      findingMatchesTriageAction(finding, triageAction)
+    ) {
       setIsEditingTriage(false);
     }
-  }, [finding, isEditingTriage, triageAction]);
+  }, [finding, hasSubmittedTriage, isEditingTriage, triageAction, triageActionIdAtEditorOpen]);
 
   return (
     <div className="space-y-2">
@@ -409,7 +416,11 @@ function FindingInlineDetails({
             variant="ghost"
             className="h-6 text-[10px]"
             disabled={disabled}
-            onClick={() => setIsEditingTriage(true)}
+            onClick={() => {
+              setTriageActionIdAtEditorOpen(triageAction?.id ?? null);
+              setHasSubmittedTriage(false);
+              setIsEditingTriage(true);
+            }}
           >
             Edit triage
           </Button>
@@ -421,7 +432,10 @@ function FindingInlineDetails({
           action={triageAction}
           disabled={disabled}
           onCancel={() => setIsEditingTriage(false)}
-          onCommand={onCommand}
+          onCommand={(request) => {
+            setHasSubmittedTriage(true);
+            onCommand(request);
+          }}
         />
       ) : null}
     </div>

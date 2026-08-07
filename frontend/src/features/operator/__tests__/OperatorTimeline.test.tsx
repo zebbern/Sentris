@@ -1211,6 +1211,10 @@ describe('OperatorTimeline', () => {
     expect(screen.getByText('Application Security')).toBeInTheDocument();
     expect(screen.getByText('Owned by application security.')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit triage' }));
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('Triaged');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more findings' }));
     expect(screen.getByText('ReDoS')).toBeInTheDocument();
     expect(screen.getByText('Unsafe property path')).toBeInTheDocument();
