@@ -27,7 +27,7 @@ import { useFindingDetailQuery, useOrgMembersQuery } from '@/hooks/queries/useFi
 import { getSeverityBackgroundClass } from '@/lib/severityStyles';
 import type { FindingDetailResponse } from '@/services/api';
 
-import type { OperatorRunCommandRequest } from './OperatorRunActivity';
+import type { OperatorRunCommandHandler } from './OperatorRunActivity';
 import {
   OperatorFindingTriageEditor,
   OperatorFindingTriageFeedback,
@@ -38,7 +38,7 @@ interface OperatorRunEvidenceCardProps {
   result: unknown;
   actions: OperatorActionView[];
   disabled: boolean;
-  onCommand: (request: OperatorRunCommandRequest) => void;
+  onCommand: OperatorRunCommandHandler;
 }
 
 const RUN_SEVERITY_LEVELS = [
@@ -259,7 +259,7 @@ function FindingResultRow({
   triageAction: OperatorActionView | null;
   disabled: boolean;
   onToggle: () => void;
-  onCommand: (request: OperatorRunCommandRequest) => void;
+  onCommand: OperatorRunCommandHandler;
 }) {
   const label = finding.name ?? finding.id;
 
@@ -345,7 +345,7 @@ function FindingInlineDetails({
   finding: FindingDetailResponse;
   triageAction: OperatorActionView | null;
   disabled: boolean;
-  onCommand: (request: OperatorRunCommandRequest) => void;
+  onCommand: OperatorRunCommandHandler;
 }) {
   const statusResult = FindingTriageStatusSchema.safeParse(finding.triage?.status ?? 'new');
   const status = statusResult.success ? statusResult.data : 'new';
@@ -440,10 +440,18 @@ function FindingInlineDetails({
           disabled={disabled}
           submissionLocked={triageSubmissionLocked}
           onCancel={() => setIsEditingTriage(false)}
-          onCommand={(request) => {
+          onCommand={async (request) => {
             setTriageActionIdBeforeSubmission(triageAction?.id ?? null);
             setHasSubmittedTriage(true);
-            onCommand(request);
+            try {
+              const created = await onCommand(request);
+              if (created !== false) return undefined;
+            } catch {
+              // The page reports the turn-creation error; preserve this local draft for retry.
+            }
+            setTriageActionIdBeforeSubmission(null);
+            setHasSubmittedTriage(false);
+            return undefined;
           }}
         />
       ) : null}

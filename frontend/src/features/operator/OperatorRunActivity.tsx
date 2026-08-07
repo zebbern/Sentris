@@ -37,6 +37,12 @@ export interface OperatorRunCommandRequest {
   journey?: Journey;
 }
 
+export type OperatorRunCommandOutcome = boolean | undefined;
+
+export type OperatorRunCommandHandler = (
+  request: OperatorRunCommandRequest,
+) => OperatorRunCommandOutcome | Promise<OperatorRunCommandOutcome>;
+
 interface OperatorRunActivityProps {
   runId: string;
   sourceRunId?: string;
@@ -44,7 +50,7 @@ interface OperatorRunActivityProps {
   label?: string;
   embedded?: boolean;
   disabled: boolean;
-  onCommand: (request: OperatorRunCommandRequest) => void;
+  onCommand: OperatorRunCommandHandler;
 }
 
 interface AgentEntry {

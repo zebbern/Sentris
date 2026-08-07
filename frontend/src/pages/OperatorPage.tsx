@@ -563,7 +563,7 @@ function ActiveSession({
       journey?: OperatorJourney,
       options?: { clientTurnId?: string; context?: OperatorRouteContext },
     ) => {
-      if (!content || isActive || createTurn.isPending) return;
+      if (!content || isActive || createTurn.isPending) return false;
 
       try {
         await createTurn.mutateAsync({
@@ -577,12 +577,14 @@ function ActiveSession({
           },
         });
         setMessage('');
+        return true;
       } catch (error) {
         toast({
           title: 'Could not send message',
           description: error instanceof Error ? error.message : 'Unknown error',
           variant: 'destructive',
         });
+        return false;
       }
     },
     [createTurn, isActive, location.pathname, session.id, toast],
@@ -677,7 +679,7 @@ function ActiveSession({
             runCommandDisabled={isActive || createTurn.isPending}
             onDecision={(action, decision, response) => void decide(action, decision, response)}
             onRunCommand={(request) =>
-              void sendTurn(request.message, request.directCommand, request.journey)
+              sendTurn(request.message, request.directCommand, request.journey)
             }
             onRunSavedWorkflow={setWorkflowToRun}
             pendingCancelTurnId={cancelTurn.variables?.turnId}

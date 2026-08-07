@@ -20,7 +20,7 @@ import { AssigneePicker } from '@/features/findings/AssigneePicker';
 import { TRIAGE_STATUS_META, VALID_TRANSITIONS } from '@/features/findings/types';
 import type { FindingDetailResponse } from '@/services/api';
 
-import type { OperatorRunCommandRequest } from './OperatorRunActivity';
+import type { OperatorRunCommandHandler } from './OperatorRunActivity';
 
 interface OperatorFindingTriageEditorProps {
   finding: FindingDetailResponse;
@@ -28,7 +28,7 @@ interface OperatorFindingTriageEditorProps {
   disabled: boolean;
   submissionLocked: boolean;
   onCancel: () => void;
-  onCommand: (request: OperatorRunCommandRequest) => void;
+  onCommand: OperatorRunCommandHandler;
 }
 
 export function OperatorFindingTriageEditor({
