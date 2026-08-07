@@ -1,20 +1,103 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import type { OperatorActionView, OperatorMessageView, OperatorTurnView } from '@sentris/shared';
+import {
+  createContext,
+  useContext,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 
 import { queryKeys } from '@/lib/queryKeys';
 import { createTestQueryClient, renderWithProviders } from '@/test/render-with-providers';
 
+interface TestSelectContextValue {
+  value: string;
+  onValueChange?: (value: string) => void;
+  disabled?: boolean;
+}
+
+const TestSelectContext = createContext<TestSelectContextValue>({ value: '' });
+
+function formatSelectValue(value: string): string {
+  return value
+    .split('_')
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join(' ');
+}
+
+mock.module('@/components/ui/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    disabled,
+    children,
+  }: {
+    value: string;
+    onValueChange?: (value: string) => void;
+    disabled?: boolean;
+    children: ReactNode;
+  }) => (
+    <TestSelectContext.Provider value={{ value, onValueChange, disabled }}>
+      {children}
+    </TestSelectContext.Provider>
+  ),
+  SelectContent: ({ children, ...props }: HTMLAttributes<HTMLDivElement>) => (
+    <div {...props}>{children}</div>
+  ),
+  SelectItem: ({
+    value,
+    children,
+    ...props
+  }: ButtonHTMLAttributes<HTMLButtonElement> & { value: string; children: ReactNode }) => {
+    const select = useContext(TestSelectContext);
+    return (
+      <button
+        {...props}
+        type="button"
+        role="option"
+        aria-selected={select.value === value}
+        disabled={select.disabled}
+        onClick={() => select.onValueChange?.(value)}
+      >
+        {children}
+      </button>
+    );
+  },
+  SelectTrigger: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} type="button" role="combobox">
+      {children}
+    </button>
+  ),
+  SelectValue: () => <>{formatSelectValue(useContext(TestSelectContext).value)}</>,
+}));
+
+mock.module('@/features/findings/AssigneePicker', () => ({
+  AssigneePicker: ({
+    value,
+    onChange,
+    disabled,
+  }: {
+    value: string | null;
+    onChange: (userId: string | null) => void;
+    disabled?: boolean;
+  }) => (
+    <button
+      type="button"
+      role="combobox"
+      aria-label="Select assignee"
+      disabled={disabled}
+      onClick={() => onChange('user-1')}
+    >
+      {value === 'user-1' ? 'Application Security' : 'Unassigned'}
+    </button>
+  ),
+}));
+
 import { OperatorTimeline } from '../OperatorTimeline';
 
-const nativeEvent = globalThis.Event;
-const nativeCustomEvent = globalThis.CustomEvent;
-
-afterEach(() => {
-  globalThis.Event = nativeEvent;
-  globalThis.CustomEvent = nativeCustomEvent;
-  cleanup();
-});
+afterEach(cleanup);
 
 const messages: OperatorMessageView[] = [
   {
@@ -953,8 +1036,6 @@ describe('OperatorTimeline', () => {
   });
 
   it('edits recorded finding triage through one durable action', () => {
-    globalThis.Event = window.Event;
-    globalThis.CustomEvent = window.CustomEvent;
     const onRunCommand = mock(() => {});
     const runId = 'sentris-run-evidence';
     const findingId = 'fo_v1_operator-evidence';
@@ -1140,13 +1221,11 @@ describe('OperatorTimeline', () => {
     expect(screen.getByLabelText('Notes')).toHaveValue('Needs owner review.');
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Status' }), { key: 'ArrowDown' });
     expect(screen.getByRole('option', { name: 'Triaged' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Verified' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: 'Triaged' }));
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Select assignee' }));
-    fireEvent.click(screen.getByRole('button', { name: /Application Security/ }));
     fireEvent.change(screen.getByLabelText('Notes'), {
       target: { value: 'Owned by application security.' },
     });
