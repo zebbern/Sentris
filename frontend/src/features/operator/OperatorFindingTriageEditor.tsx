@@ -26,6 +26,7 @@ interface OperatorFindingTriageEditorProps {
   finding: FindingDetailResponse;
   action: OperatorActionView | null;
   disabled: boolean;
+  submissionLocked: boolean;
   onCancel: () => void;
   onCommand: (request: OperatorRunCommandRequest) => void;
 }
@@ -34,6 +35,7 @@ export function OperatorFindingTriageEditor({
   finding,
   action,
   disabled,
+  submissionLocked,
   onCancel,
   onCommand,
 }: OperatorFindingTriageEditorProps) {
@@ -47,7 +49,8 @@ export function OperatorFindingTriageEditor({
   const statusChoices = [currentStatus, ...VALID_TRANSITIONS[currentStatus]];
   const hasChanges =
     status !== currentStatus || assigneeUserId !== currentAssignee || notes !== currentNotes;
-  const editingDisabled = disabled || (action ? isUnfinishedAction(action.status) : false);
+  const editingDisabled =
+    disabled || submissionLocked || (action ? isUnfinishedAction(action.status) : false);
   const saveDisabled = editingDisabled || !hasChanges;
 
   const save = () => {

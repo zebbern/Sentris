@@ -65,11 +65,14 @@ mock.module('@/components/ui/select', () => ({
       </button>
     );
   },
-  SelectTrigger: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button {...props} type="button" role="combobox">
-      {children}
-    </button>
-  ),
+  SelectTrigger: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => {
+    const select = useContext(TestSelectContext);
+    return (
+      <button {...props} type="button" role="combobox" disabled={select.disabled}>
+        {children}
+      </button>
+    );
+  },
   SelectValue: () => <>{formatSelectValue(useContext(TestSelectContext).value)}</>,
 }));
 
@@ -1224,11 +1227,6 @@ describe('OperatorTimeline', () => {
     expect(screen.getByRole('option', { name: 'Triaged' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Verified' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: 'Triaged' }));
-
-    fireEvent.click(screen.getByRole('combobox', { name: 'Select assignee' }));
-    fireEvent.change(screen.getByLabelText('Notes'), {
-      target: { value: 'Owned by application security.' },
-    });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(onRunCommand).toHaveBeenCalledWith({
       message: `Update triage for finding ${findingId}`,
@@ -1237,8 +1235,6 @@ describe('OperatorTimeline', () => {
         arguments: {
           findingId,
           status: 'triaged',
-          assigneeUserId: 'user-1',
-          notes: 'Owned by application security.',
         },
       },
     });
@@ -1254,8 +1250,6 @@ describe('OperatorTimeline', () => {
       arguments: {
         findingId,
         status: 'triaged',
-        assigneeUserId: 'user-1',
-        notes: 'Owned by application security.',
       },
       error: null,
     };
@@ -1266,33 +1260,75 @@ describe('OperatorTimeline', () => {
     rerender(
       timeline([
         inspectionAction,
-        { ...triageAction, status: 'failed', error: 'Triage projection failed' },
+        { ...triageAction, status: 'rejected', error: 'Triage was rejected' },
       ]),
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Triage update failed: Triage projection failed',
-    );
-    expect(screen.getByLabelText('Notes')).toHaveValue('Owned by application security.');
+    expect(screen.getByText('Triage update was not approved.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Status' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).not.toBeDisabled();
+
+    onRunCommand.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onRunCommand).toHaveBeenCalledWith({
+      message: `Update triage for finding ${findingId}`,
+      directCommand: {
+        commandName: 'update_finding_triage',
+        arguments: {
+          findingId,
+          status: 'triaged',
+        },
+      },
+    });
+
+    const retryAction: OperatorActionView = {
+      ...triageAction,
+      id: 'triage-retry-action',
+    };
+    expect(retryAction.id).not.toBe(triageAction.id);
+    rerender(timeline([inspectionAction, retryAction], true));
+    expect(screen.getByText('Updating triage…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+    rerender(timeline([inspectionAction, { ...retryAction, status: 'succeeded' }]));
+    expect(screen.getByText('Triage updated.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Status' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select assignee' })).toBeDisabled();
+    expect(screen.getByLabelText('Notes')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 
     queryClient.setQueryData(queryKeys.findings.detail(findingId), {
       ...findingDetail,
       triage: {
         ...findingDetail.triage,
         status: 'triaged',
-        assigneeUserId: 'user-1',
-        notes: 'Owned by application security.',
       },
     });
-    rerender(timeline([inspectionAction, { ...triageAction, status: 'succeeded' }]));
-    expect(screen.getByText('Triage updated.')).toBeInTheDocument();
+    rerender(timeline([inspectionAction, { ...retryAction, status: 'succeeded' }]));
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
     expect(screen.getByText('triaged')).toBeInTheDocument();
-    expect(screen.getByText('Application Security')).toBeInTheDocument();
-    expect(screen.getByText('Owned by application security.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit triage' }));
     expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('Triaged');
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('option', { name: 'In Progress' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Select assignee' }));
+    fireEvent.change(screen.getByLabelText('Notes'), {
+      target: { value: 'Owned by application security.' },
+    });
+    onRunCommand.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onRunCommand).toHaveBeenCalledWith({
+      message: `Update triage for finding ${findingId}`,
+      directCommand: {
+        commandName: 'update_finding_triage',
+        arguments: {
+          findingId,
+          status: 'in_progress',
+          assigneeUserId: 'user-1',
+          notes: 'Owned by application security.',
+        },
+      },
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more findings' }));
     expect(screen.getByText('ReDoS')).toBeInTheDocument();
