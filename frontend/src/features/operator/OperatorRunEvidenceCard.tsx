@@ -2,7 +2,9 @@ import {
   FindingTriageStatusSchema,
   OperatorRunFindingSummarySchema,
   OperatorRunInspectionResultSchema,
+  OperatorUpdateFindingTriageInputSchema,
   type ArtifactMetadata,
+  type OperatorActionView,
 } from '@sentris/shared';
 import {
   Archive,
@@ -14,22 +16,27 @@ import {
   Loader2,
   ShieldAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SeverityBadge } from '@/features/findings/SeverityBadge';
 import { useDownloadArtifact, useRunArtifacts } from '@/hooks/queries/useArtifactQueries';
-import { useFindingDetailQuery } from '@/hooks/queries/useFindingsQueries';
+import { useFindingDetailQuery, useOrgMembersQuery } from '@/hooks/queries/useFindingsQueries';
 import { getSeverityBackgroundClass } from '@/lib/severityStyles';
 import type { FindingDetailResponse } from '@/services/api';
 
 import type { OperatorRunCommandRequest } from './OperatorRunActivity';
+import {
+  OperatorFindingTriageEditor,
+  OperatorFindingTriageFeedback,
+} from './OperatorFindingTriageEditor';
 
 interface OperatorRunEvidenceCardProps {
   runId: string;
   result: unknown;
+  actions: OperatorActionView[];
   disabled: boolean;
   onCommand: (request: OperatorRunCommandRequest) => void;
 }
@@ -46,6 +53,7 @@ type RunSeverityFilter = (typeof RUN_SEVERITY_LEVELS)[number]['key'] | 'none';
 export function OperatorRunEvidenceCard({
   runId,
   result,
+  actions,
   disabled,
   onCommand,
 }: OperatorRunEvidenceCardProps) {
@@ -169,6 +177,7 @@ export function OperatorRunEvidenceCard({
                   detail={isExpanded ? expandedFindingQuery.data : undefined}
                   isLoading={isExpanded && expandedFindingQuery.isLoading}
                   error={isExpanded ? expandedFindingQuery.error : null}
+                  triageAction={findLatestFindingTriageAction(actions, finding.id)}
                   disabled={disabled}
                   onToggle={() =>
                     setExpandedFindingId((current) => (current === finding.id ? null : finding.id))
@@ -237,6 +246,7 @@ function FindingResultRow({
   detail,
   isLoading,
   error,
+  triageAction,
   disabled,
   onToggle,
   onCommand,
@@ -246,6 +256,7 @@ function FindingResultRow({
   detail: FindingDetailResponse | undefined;
   isLoading: boolean;
   error: Error | null;
+  triageAction: OperatorActionView | null;
   disabled: boolean;
   onToggle: () => void;
   onCommand: (request: OperatorRunCommandRequest) => void;
@@ -312,7 +323,12 @@ function FindingResultRow({
               to retry.
             </p>
           ) : detail ? (
-            <FindingInlineDetails finding={detail} disabled={disabled} onCommand={onCommand} />
+            <FindingInlineDetails
+              finding={detail}
+              triageAction={triageAction}
+              disabled={disabled}
+              onCommand={onCommand}
+            />
           ) : null}
         </div>
       ) : null}
@@ -322,10 +338,12 @@ function FindingResultRow({
 
 function FindingInlineDetails({
   finding,
+  triageAction,
   disabled,
   onCommand,
 }: {
   finding: FindingDetailResponse;
+  triageAction: OperatorActionView | null;
   disabled: boolean;
   onCommand: (request: OperatorRunCommandRequest) => void;
 }) {
@@ -334,8 +352,20 @@ function FindingInlineDetails({
   const description = readFindingText(finding.raw, ['description']);
   const remediation = readFindingText(finding.raw, ['remediation', 'recommendation', 'solution']);
   const evidence = formatFindingEvidence(finding.raw.evidence);
-  const canAcceptRisk = status === 'new' || status === 'triaged' || status === 'in_progress';
-  const canMarkFixed = status === 'in_progress';
+  const membersQuery = useOrgMembersQuery();
+  const assigneeUserId = finding.triage?.assigneeUserId ?? null;
+  const assigneeName = assigneeUserId
+    ? (membersQuery.data?.members.find((member) => member.userId === assigneeUserId)?.displayName ??
+      assigneeUserId)
+    : 'Unassigned';
+  const notes = finding.triage?.notes ?? null;
+  const [isEditingTriage, setIsEditingTriage] = useState(false);
+
+  useEffect(() => {
+    if (isEditingTriage && findingMatchesTriageAction(finding, triageAction)) {
+      setIsEditingTriage(false);
+    }
+  }, [finding, isEditingTriage, triageAction]);
 
   return (
     <div className="space-y-2">
@@ -343,6 +373,7 @@ function FindingInlineDetails({
         {[
           ['Asset', finding.asset_key ?? 'Unknown'],
           ['Status', status.split('_').join(' ')],
+          ['Assignee', assigneeName],
           ['Source', finding.workflow_name ?? finding.component_id ?? 'Unknown'],
         ].map(([label, value]) => (
           <div
@@ -360,6 +391,9 @@ function FindingInlineDetails({
       {description ? <FindingDetailText label="Description" value={description} /> : null}
       {evidence ? <FindingDetailText label="Evidence" value={evidence} mono /> : null}
       {remediation ? <FindingDetailText label="Remediation" value={remediation} /> : null}
+      {notes ? <FindingDetailText label="Notes" value={notes} /> : null}
+
+      {triageAction ? <OperatorFindingTriageFeedback action={triageAction} /> : null}
 
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
         <Button asChild type="button" size="sm" variant="outline" className="h-6 gap-1 text-[10px]">
@@ -368,48 +402,72 @@ function FindingInlineDetails({
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </Link>
         </Button>
-        {canMarkFixed ? (
+        {!isEditingTriage ? (
           <Button
             type="button"
             size="sm"
             variant="ghost"
             className="h-6 text-[10px]"
             disabled={disabled}
-            onClick={() =>
-              onCommand({
-                message: `Mark finding ${finding.id} as fixed`,
-                directCommand: {
-                  commandName: 'update_finding_triage',
-                  arguments: { findingId: finding.id, status: 'fixed' },
-                },
-              })
-            }
+            onClick={() => setIsEditingTriage(true)}
           >
-            Mark fixed
-          </Button>
-        ) : null}
-        {canAcceptRisk ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-6 text-[10px]"
-            disabled={disabled}
-            onClick={() =>
-              onCommand({
-                message: `Accept risk for finding ${finding.id}`,
-                directCommand: {
-                  commandName: 'update_finding_triage',
-                  arguments: { findingId: finding.id, status: 'accepted_risk' },
-                },
-              })
-            }
-          >
-            Accept risk
+            Edit triage
           </Button>
         ) : null}
       </div>
+      {isEditingTriage ? (
+        <OperatorFindingTriageEditor
+          finding={finding}
+          action={triageAction}
+          disabled={disabled}
+          onCancel={() => setIsEditingTriage(false)}
+          onCommand={onCommand}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function findLatestFindingTriageAction(
+  actions: OperatorActionView[],
+  findingId: string,
+): OperatorActionView | null {
+  let latest: OperatorActionView | null = null;
+  for (const action of actions) {
+    if (action.commandName !== 'update_finding_triage') continue;
+    const input = OperatorUpdateFindingTriageInputSchema.safeParse(action.arguments);
+    if (input.success && input.data.findingId === findingId) latest = action;
+  }
+  return latest;
+}
+
+function findingMatchesTriageAction(
+  finding: FindingDetailResponse,
+  action: OperatorActionView | null,
+): boolean {
+  if (!action || action.status !== 'succeeded') return false;
+  const input = OperatorUpdateFindingTriageInputSchema.safeParse(action.arguments);
+  if (!input.success || input.data.findingId !== finding.id) return false;
+
+  const currentStatus = FindingTriageStatusSchema.safeParse(finding.triage?.status ?? 'new');
+  if (
+    input.data.status !== undefined &&
+    input.data.status !== (currentStatus.success ? currentStatus.data : 'new')
+  ) {
+    return false;
+  }
+  if (
+    input.data.assigneeUserId !== undefined &&
+    input.data.assigneeUserId !== (finding.triage?.assigneeUserId ?? null)
+  ) {
+    return false;
+  }
+  if (input.data.notes !== undefined && input.data.notes !== (finding.triage?.notes ?? null)) {
+    return false;
+  }
+  return (
+    input.data.severityOverride === undefined ||
+    input.data.severityOverride === (finding.triage?.severityOverride ?? null)
   );
 }
 

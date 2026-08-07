@@ -301,6 +301,7 @@ function InvestigationFollowUps({
         <OperatorRunEvidenceCard
           runId={runInput.data.runId}
           result={action.result}
+          actions={actions}
           disabled={disabled}
           onCommand={onCommand}
         />
