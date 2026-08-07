@@ -360,19 +360,26 @@ function FindingInlineDetails({
     : 'Unassigned';
   const notes = finding.triage?.notes ?? null;
   const [isEditingTriage, setIsEditingTriage] = useState(false);
-  const [triageActionIdAtEditorOpen, setTriageActionIdAtEditorOpen] = useState<string | null>(null);
+  const [triageActionIdBeforeSubmission, setTriageActionIdBeforeSubmission] = useState<
+    string | null
+  >(null);
   const [hasSubmittedTriage, setHasSubmittedTriage] = useState(false);
+  const submittedTriageAction =
+    hasSubmittedTriage && triageAction?.id !== triageActionIdBeforeSubmission ? triageAction : null;
+  const triageSubmissionLocked =
+    hasSubmittedTriage &&
+    (submittedTriageAction === null ||
+      (submittedTriageAction.status !== 'failed' && submittedTriageAction.status !== 'rejected'));
 
   useEffect(() => {
     if (
       isEditingTriage &&
-      hasSubmittedTriage &&
-      triageAction?.id !== triageActionIdAtEditorOpen &&
-      findingMatchesTriageAction(finding, triageAction)
+      submittedTriageAction &&
+      findingMatchesTriageAction(finding, submittedTriageAction)
     ) {
       setIsEditingTriage(false);
     }
-  }, [finding, hasSubmittedTriage, isEditingTriage, triageAction, triageActionIdAtEditorOpen]);
+  }, [finding, isEditingTriage, submittedTriageAction]);
 
   return (
     <div className="space-y-2">
@@ -417,7 +424,7 @@ function FindingInlineDetails({
             className="h-6 text-[10px]"
             disabled={disabled}
             onClick={() => {
-              setTriageActionIdAtEditorOpen(triageAction?.id ?? null);
+              setTriageActionIdBeforeSubmission(null);
               setHasSubmittedTriage(false);
               setIsEditingTriage(true);
             }}
@@ -431,8 +438,10 @@ function FindingInlineDetails({
           finding={finding}
           action={triageAction}
           disabled={disabled}
+          submissionLocked={triageSubmissionLocked}
           onCancel={() => setIsEditingTriage(false)}
           onCommand={(request) => {
+            setTriageActionIdBeforeSubmission(triageAction?.id ?? null);
             setHasSubmittedTriage(true);
             onCommand(request);
           }}
