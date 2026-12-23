@@ -17,6 +17,7 @@ export const NET_ONLY_COMPONENT_TYPES: ReadonlySet<string> = new Set<string>([
   'core.logic.script',
   'core.http.request',
   'core.artifact.writer',
+  'core.analytics.sink', // inline; skips indexing when OpenSearch is not configured
   // API-only intel components (no Docker)
   'sentris.nvd.cve.query',
   'sentris.osv.query',

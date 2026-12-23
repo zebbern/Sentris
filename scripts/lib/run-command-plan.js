@@ -43,7 +43,8 @@ function resolveCommandExecutable(command, options = {}) {
 
   const env = options.env ?? process.env;
   const packageExecutable = env.npm_execpath;
-  if (packageExecutable && /^bun(?:\.exe)?$/i.test(path.basename(packageExecutable))) {
+  // path.win32 accepts both separators, so the result does not depend on the host platform.
+  if (packageExecutable && /^bun(?:\.exe)?$/i.test(path.win32.basename(packageExecutable))) {
     return packageExecutable;
   }
 

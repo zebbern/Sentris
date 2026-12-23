@@ -527,7 +527,7 @@ describe('dev script instance runtime', () => {
         },
         { command: 'bun', args: ['scripts/test-worker.js'], timeoutMs: 600_000 },
         { command: 'bun', args: ['test', 'e2e-tests'], timeoutMs: 300_000 },
-        { command: 'bun', args: ['run', 'test'], cwd: 'frontend', timeoutMs: 300_000 },
+        { command: 'bun', args: ['run', 'test'], cwd: 'frontend', timeoutMs: 900_000 },
       ],
     });
   });
