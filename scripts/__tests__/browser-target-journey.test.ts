@@ -365,6 +365,42 @@ describe('real-browser target journey release harness', () => {
     ]);
   });
 
+  it('accepts only the known degraded reasons while finding reconciliation is paused', async () => {
+    const findingId = `fo_v1_${'c'.repeat(64)}`;
+    const waitWith = (degradedReasons: string[], scheduleEnabled: 'true' | 'false') => {
+      const service = harness!.createBrowserFixtureService(
+        harness!.resolveBrowserJourneyEnvironment({
+          ...validEnvironment,
+          FINDINGS_RECONCILIATION_SCHEDULE_ENABLED: scheduleEnabled,
+        }),
+        {
+          fetchImpl: (async (input: string | URL | Request) =>
+            String(input).includes('/status')
+              ? Response.json({ status: 'COMPLETED' })
+              : Response.json({
+                  availability: 'degraded',
+                  degradedReasons,
+                  items: [{ id: findingId, run_id: 'browser-run', scope_id: 'scope' }],
+                })) as typeof fetch,
+          runDatabaseMaintenance: async () => {},
+          runOpenSearchCleanup: async () => {},
+          randomUuid: () => '00000000-0000-4000-8000-000000000300',
+          now: () => new Date('2026-07-29T12:00:00.000Z'),
+          sleep: async () => {},
+        },
+      );
+      service.state.scopeId = 'scope';
+      return service.waitForRunAndProjections('browser-run');
+    };
+
+    const paused = ['storage_id_integrity_unverified', 'not_reconciled'];
+    expect(await waitWith(paused, 'false')).toEqual({ findingIds: [findingId] });
+    await expect(waitWith(paused, 'true')).rejects.toThrow('storage_id_integrity_unverified');
+    await expect(waitWith([...paused, 'storage_id_integrity_mismatch'], 'false')).rejects.toThrow(
+      'storage_id_integrity_mismatch',
+    );
+  });
+
   it('cleans the browser run scope even when finding projection discovery fails', async () => {
     const databaseMaintenance: FixtureMaintenancePayload[] = [];
     const openSearchCleanup: Array<{ index: string; body: unknown }> = [];

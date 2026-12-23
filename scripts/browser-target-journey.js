@@ -28,6 +28,11 @@ const TERMINAL_RUN_STATUSES = new Set([
   'TERMINATED',
   'TIMED_OUT',
 ]);
+// With the reconciliation schedule paused, findings stay degraded for exactly these reasons.
+const RECONCILIATION_PAUSED_REASONS = new Set([
+  'storage_id_integrity_unverified',
+  'not_reconciled',
+]);
 
 function required(input, name) {
   const value = input[name]?.trim();
@@ -78,6 +83,16 @@ function resolveBrowserJourneyEnvironment(input) {
     INTERNAL_SERVICE_TOKEN: required(input, 'INTERNAL_SERVICE_TOKEN'),
     COMPOSE_PROJECT_NAME: required(input, 'COMPOSE_PROJECT_NAME'),
   };
+}
+
+function isFindingProjectionReady(findings, reconciliationPaused) {
+  if (findings?.availability === 'available') return true;
+  const reasons = findings?.degradedReasons ?? [];
+  return (
+    reconciliationPaused &&
+    reasons.length > 0 &&
+    reasons.every((reason) => RECONCILIATION_PAUSED_REASONS.has(reason))
+  );
 }
 
 function assertUuid(value, name) {
@@ -333,23 +348,28 @@ function createBrowserFixtureService(env, dependencies) {
       throw new Error(`Browser-started workflow did not complete (last status ${lastStatus})`);
     }
 
+    const reconciliationPaused = env.FINDINGS_RECONCILIATION_SCHEDULE_ENABLED === 'false';
     let lastAvailability = 'unknown';
+    let lastReasons = [];
     for (let attempt = 0; attempt < 120; attempt += 1) {
       const findings = await apiRequest(
         `findings?scopeId=${encodeURIComponent(state.scopeId)}&pageSize=100`,
       );
       lastAvailability = findings?.availability ?? 'unknown';
+      lastReasons = findings?.degradedReasons ?? [];
       const ids = (findings?.items ?? [])
         .filter((item) => item?.run_id === runId && item?.scope_id === state.scopeId)
         .map((item) => item.id)
         .filter((id) => typeof id === 'string' && FINDING_ID_PATTERN.test(id));
-      if (lastAvailability === 'available' && ids.length > 0) {
+      if (ids.length > 0 && isFindingProjectionReady(findings, reconciliationPaused)) {
         return { findingIds: ids };
       }
       await dependencies.sleep(1_000);
     }
     throw new Error(
-      `Browser-started finding projection was not visible (availability ${lastAvailability})`,
+      `Browser-started finding projection was not visible (availability ${lastAvailability}, reasons ${
+        lastReasons.join(', ') || 'none'
+      })`,
     );
   }
 
@@ -784,14 +804,13 @@ async function createPlaywrightJourneyDriver(env, state) {
 
     const sheet = page.getByRole('dialog');
     await sheet.getByRole('heading', { name: 'Finding Details', exact: true }).waitFor();
-    const detailText = await sheet.textContent();
-    if (!detailText?.includes(state.browserRunId)) {
-      throw new Error('Finding detail did not belong to the browser-started run');
-    }
+    // The heading renders before the finding loads, so wait for the run ID itself.
+    await sheet.getByText(state.browserRunId, { exact: true }).waitFor();
     await sheet.getByRole('combobox', { name: 'Change status', exact: true }).click();
     await page.getByRole('option', { name: 'Triaged', exact: true }).click();
     await page.getByText('Triage updated', { exact: true }).waitFor();
-    await sheet.getByText('Triaged', { exact: true }).waitFor();
+    // The activity timeline repeats the status badge.
+    await sheet.getByText('Triaged', { exact: true }).first().waitFor();
     await page.goBack();
     await waitForTargetDetail('findings');
     return findingId;
