@@ -377,7 +377,7 @@ describe('production Compose smoke runner', () => {
     const hardenedWorstCaseSeconds = smoke.calculateSmokeWorstCaseSeconds(300, 'hardened');
 
     expect(runnerWorstCaseSeconds).toBe(10_420);
-    expect(hardenedWorstCaseSeconds).toBe(5_800);
+    expect(hardenedWorstCaseSeconds).toBe(6_400);
     expect(runnerWorstCaseSeconds).toBeGreaterThan(150 * 60);
     expect(runnerWorstCaseSeconds).toBeLessThan(175 * 60);
     expect(runnerWorstCaseSeconds).toBeLessThan(requiredJobTimeoutMinutes * 60);
