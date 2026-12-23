@@ -85,6 +85,7 @@ export function SidebarNav({
                 : collapsedNavItemClass,
             )}
             aria-label="Open command palette"
+            title={sidebarOpen ? undefined : 'Search'}
           >
             {sidebarOpen ? (
               <>
@@ -122,6 +123,8 @@ export function SidebarNav({
                   <li key={item.href} className={cn(!sidebarOpen && 'flex justify-center')}>
                     <a
                       href={item.href}
+                      aria-label={sidebarOpen ? undefined : item.name}
+                      title={sidebarOpen ? undefined : item.name}
                       className={getSidebarItemClassName(
                         false,
                         cn(
@@ -148,6 +151,8 @@ export function SidebarNav({
                 <li key={item.href} className={cn(!sidebarOpen && 'flex justify-center')}>
                   <Link
                     to={item.href}
+                    aria-label={sidebarOpen ? undefined : item.name}
+                    title={sidebarOpen ? undefined : item.name}
                     aria-current={active ? 'page' : undefined}
                     className={getSidebarItemClassName(
                       active,
@@ -183,6 +188,7 @@ export function SidebarNav({
               aria-expanded={settingsOpen}
               aria-controls="manage-nav-section"
               aria-label={sidebarOpen ? undefined : 'Manage'}
+              title={sidebarOpen ? undefined : 'Manage'}
               className={cn(
                 'flex items-center rounded-lg transition-colors',
                 'hover:bg-muted/50 text-muted-foreground hover:text-foreground',
@@ -232,6 +238,8 @@ export function SidebarNav({
                   <li key={item.href} className={cn(!sidebarOpen && 'flex justify-center')}>
                     <Link
                       to={item.href}
+                      aria-label={sidebarOpen ? undefined : item.name}
+                      title={sidebarOpen ? undefined : item.name}
                       aria-current={active ? 'page' : undefined}
                       className={getSidebarItemClassName(
                         active,
