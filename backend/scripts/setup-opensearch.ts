@@ -1,7 +1,8 @@
 /* eslint-disable no-console -- This setup CLI reports provisioning progress and failures. */
-import { Client, type API } from '@opensearch-project/opensearch';
+import type { API } from '@opensearch-project/opensearch';
 import { config } from 'dotenv';
 import { buildAllFindingObservationIndexPattern } from '@sentris/shared/finding-observation-id';
+import { createOpenSearchClient } from '@sentris/shared/opensearch-client';
 import {
   FINDINGS_FINAL_INGEST_PIPELINE_ID,
   FINDINGS_INDEX_TEMPLATE_VERSION,
@@ -24,7 +25,7 @@ async function main() {
 
   console.log('🔍 Connecting to OpenSearch...');
 
-  const client = new Client({
+  const client = createOpenSearchClient({
     node: url,
     auth: username && password ? { username, password } : undefined,
     ssl: {

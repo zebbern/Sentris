@@ -1,4 +1,4 @@
-import { Client } from '@opensearch-project/opensearch';
+import type { Client } from '@opensearch-project/opensearch';
 import type { IScopedTraceService } from '@sentris/component-sdk';
 import {
   FINDING_OBSERVATION_CONTRACT,
@@ -10,6 +10,7 @@ import {
   buildTenantAnalyticsIndexName,
   createFindingObservationId,
 } from '@sentris/shared/finding-observation-id';
+import { createOpenSearchClient } from '@sentris/shared/opensearch-client';
 import { resolveBackendApiBaseUrl } from '../common/backend-url';
 
 interface IndexOptions {
@@ -193,7 +194,7 @@ export class OpenSearchIndexer {
 
     if (url) {
       try {
-        this.client = new Client({
+        this.client = createOpenSearchClient({
           node: url,
           ...(username &&
             password && {
