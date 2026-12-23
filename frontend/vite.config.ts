@@ -62,13 +62,11 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
 
-          // React core
-          if (
-            id.includes('/react/') ||
-            id.includes('/react-dom/') ||
-            id.includes('/react-router-dom/')
-          )
-            return 'vendor-react';
+          // React core. Compare the package name: matching "/react/" anywhere also caught
+          // parts of @clerk/shared, so vendor chunks imported each other in a cycle and
+          // the production app crashed on load.
+          const packagePath = id.split('node_modules/').pop() ?? '';
+          if (/^(react|react-dom|react-router-dom)\//.test(packagePath)) return 'vendor-react';
 
           // Radix UI
           if (id.includes('@radix-ui/')) return 'vendor-radix';
