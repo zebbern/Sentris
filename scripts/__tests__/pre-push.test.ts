@@ -106,6 +106,7 @@ describe('pre-push planner', () => {
       },
     ]);
     expect(isTestFile('worker/src/example/__tests__/example.test.ts')).toBe(true);
+    expect(isTestFile('worker/src/example/__tests__/fixtures/example-server.ts')).toBe(false);
     expect(isTestFile('frontend/src/example.tsx')).toBe(false);
     expect(parseArgs(['origin', '--dry-run', '--base', 'a', '--head', 'b'])).toEqual({
       dryRun: true,
