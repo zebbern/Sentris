@@ -143,7 +143,9 @@ export function useWorkflowLoader({
   resetHistoricalTracking,
   getComponent,
 }: UseWorkflowLoaderParams) {
-  const [isLoading, setIsLoading] = useState(false);
+  // Start as loading when there is a workflow to fetch. The workflow store outlives this
+  // component, so a revisited workflow would otherwise look ready before its nodes load.
+  const [isLoading, setIsLoading] = useState(!isNewWorkflow && Boolean(id));
 
   const createEntryPointNode = useCallback((): ReactFlowNode<FrontendNodeData> => {
     const component = getComponent(ENTRY_COMPONENT_ID);
