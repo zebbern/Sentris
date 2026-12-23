@@ -367,6 +367,8 @@ jobs:
       CI: true
       SENTRIS_INSTANCE: '0'
       SENTRIS_TRUST_PROFILE: ${{ matrix.trust-profile }}
+      # The runner is discarded after the job, so the smoke may delete its Compose volumes.
+      SENTRIS_TELEMETRY_DURABILITY_DISPOSABLE_PROJECT: 'true'
     steps:
       - uses: actions/checkout@v4
 
