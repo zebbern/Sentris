@@ -161,7 +161,7 @@ describe('release CI gate', () => {
     expect(releaseDocs).toContain('more than 10,000');
     expect(releaseDocs).toContain('125-second');
     expect(releaseDocs).toMatch(/10,420\s+seconds/);
-    expect(releaseDocs).toMatch(/5,800\s+seconds/);
+    expect(releaseDocs).toMatch(/6,400\s+seconds/);
     expect(releaseDocs).toMatch(/180\s+minutes/);
   });
 
