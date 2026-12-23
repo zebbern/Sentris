@@ -304,6 +304,20 @@ async function inspectContainerExchangeIds(env, dependencies, runId, containers)
   return [...new Set(exchangeIds)].sort();
 }
 
+async function readExchangeMetadata(env, dependencies, metadataPath) {
+  try {
+    return (await runComposeCommand(env, dependencies, ['exec', '-T', 'dind', 'cat', metadataPath]))
+      .stdout;
+  } catch (error) {
+    // Cleanup can delete a file between the listing and this read. Reporting it as
+    // absent keeps the preservation checks strict: they fail if it was still needed.
+    if (error instanceof Error && /^cat: .*: No such file or directory\r?$/m.test(error.message)) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 async function listRunResources(env, dependencies, runId, trackedExchangeIds = [], options = {}) {
   if (!safeRunLabel.test(runId)) {
     throw new Error('Workflow run ID is unsafe for an exact Docker label filter');
@@ -398,9 +412,8 @@ async function listRunResources(env, dependencies, runId, trackedExchangeIds = [
 
   const exchangeMetadata = [];
   for (const metadataPath of metadataPaths) {
-    const raw = (
-      await runComposeCommand(env, dependencies, ['exec', '-T', 'dind', 'cat', metadataPath])
-    ).stdout;
+    const raw = await readExchangeMetadata(env, dependencies, metadataPath);
+    if (raw === undefined) continue;
     let metadata;
     try {
       metadata = JSON.parse(raw);
