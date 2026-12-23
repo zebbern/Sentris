@@ -161,3 +161,17 @@ For multi-step tasks, state a brief plan:
 ```
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues on `zebbern/Sentris`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md`, with ADRs in `docs/architecture/adr-*.md`. See `docs/agents/domain.md`.
