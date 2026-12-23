@@ -1,5 +1,4 @@
 /* eslint-disable no-console -- This operator-facing CLI reports its dry-run/apply plan and failures. */
-import { Client } from '@opensearch-project/opensearch';
 import { config } from 'dotenv';
 
 import {
@@ -19,6 +18,7 @@ import {
   buildFindingObservationIndexPattern,
   buildLegacyFindingOrganizationIndexKey,
 } from '@sentris/shared/finding-observation-id';
+import { createOpenSearchClient } from '@sentris/shared/opensearch-client';
 
 config();
 
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
     throw new Error('OPENSEARCH_URL is required');
   }
   const apply = process.argv.includes('--apply');
-  const client = new Client({
+  const client = createOpenSearchClient({
     node: process.env.OPENSEARCH_URL,
     auth:
       process.env.OPENSEARCH_USERNAME && process.env.OPENSEARCH_PASSWORD

@@ -1,6 +1,7 @@
-import { Client } from '@opensearch-project/opensearch';
+import type { Client } from '@opensearch-project/opensearch';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createOpenSearchClient } from '@sentris/shared/opensearch-client';
 
 @Injectable()
 export class OpenSearchClient implements OnModuleInit {
@@ -27,7 +28,7 @@ export class OpenSearchClient implements OnModuleInit {
     }
 
     try {
-      this.client = new Client({
+      this.client = createOpenSearchClient({
         node: url,
         auth: username && password ? { username, password } : undefined,
         ssl: {

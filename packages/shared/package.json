@@ -21,6 +21,10 @@
     "./mcp-invocation": {
       "types": "./src/mcp-invocation.ts",
       "import": "./src/mcp-invocation.ts"
+    },
+    "./opensearch-client": {
+      "types": "./src/opensearch-client.ts",
+      "import": "./src/opensearch-client.ts"
     }
   },
   "license": "MIT",
@@ -30,6 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@opensearch-project/opensearch": "^3.5.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {
