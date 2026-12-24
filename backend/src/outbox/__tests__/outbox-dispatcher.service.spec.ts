@@ -273,6 +273,72 @@ describe('OutboxDispatcherService', () => {
     expect(repo.claimBatch).toHaveBeenCalledTimes(1);
   });
 
+  it('delivers later events while a listener is still running, and waits for it on shutdown', async () => {
+    let releaseListener: (() => void) | undefined;
+    const listenerGate = new Promise<void>((resolve) => {
+      releaseListener = resolve;
+    });
+    const repo = repository([]);
+    repo.claimBatch
+      .mockResolvedValueOnce([event({ id: 'slow', eventType: 'test.slow' })])
+      .mockResolvedValueOnce([event({ id: 'later' })]);
+    const emitter = new EventEmitter2();
+    emitter.on('test.slow', async () => listenerGate);
+    emitter.on('test.changed', async () => {});
+    const dispatcher = new OutboxDispatcherService(repo, emitter);
+
+    const slowDrain = dispatcher.drainOnce();
+    await Promise.resolve();
+    await Promise.resolve();
+    await dispatcher.drainOnce();
+
+    expect(repo.markCompleted).toHaveBeenCalledTimes(1);
+    expect(repo.markCompleted).toHaveBeenCalledWith('later', expect.any(String));
+    // The running event must not be claimed again, even if its lease expires.
+    expect(repo.claimBatch).toHaveBeenLastCalledWith(expect.any(String), 50, {
+      eventIds: ['slow'],
+      eventTypes: [],
+    });
+
+    const shutdown = dispatcher.onModuleDestroy();
+    releaseListener?.();
+    await shutdown;
+    expect(repo.markCompleted).toHaveBeenCalledWith('slow', expect.any(String));
+    await slowDrain;
+  });
+
+  it('stops claiming an event type while many of its events are in flight', async () => {
+    let releaseListeners: (() => void) | undefined;
+    const listenerGate = new Promise<void>((resolve) => {
+      releaseListeners = resolve;
+    });
+    const repo = repository([]);
+    const stalled = Array.from({ length: 25 }, (_, index) =>
+      event({ id: `stalled-${index}`, eventType: 'test.stalled' }),
+    );
+    repo.claimBatch.mockResolvedValueOnce(stalled);
+    const emitter = new EventEmitter2();
+    emitter.on('test.stalled', async () => listenerGate);
+    const dispatcher = new OutboxDispatcherService(repo, emitter);
+
+    const stalledDrain = dispatcher.drainOnce();
+    await Promise.resolve();
+    await Promise.resolve();
+    await dispatcher.drainOnce();
+    expect(repo.claimBatch).toHaveBeenLastCalledWith(expect.any(String), 50, {
+      eventIds: stalled.map(({ id }) => id),
+      eventTypes: ['test.stalled'],
+    });
+
+    releaseListeners?.();
+    await stalledDrain;
+    await dispatcher.drainOnce();
+    expect(repo.claimBatch).toHaveBeenLastCalledWith(expect.any(String), 50, {
+      eventIds: [],
+      eventTypes: [],
+    });
+  });
+
   it('performs one bounded drain when the application starts', async () => {
     const repo = repository([]);
     const dispatcher = new OutboxDispatcherService(repo, new EventEmitter2());
@@ -282,6 +348,9 @@ describe('OutboxDispatcherService', () => {
     await Promise.resolve();
     dispatcher.onModuleDestroy();
 
-    expect(repo.claimBatch).toHaveBeenCalledWith(expect.any(String), 50);
+    expect(repo.claimBatch).toHaveBeenCalledWith(expect.any(String), 50, {
+      eventIds: [],
+      eventTypes: [],
+    });
   });
 });
