@@ -36,6 +36,11 @@ const INITIAL_FINDING_READINESS_MODE: FindingProjectionReadinessMode =
   FINDINGS_RECONCILIATION_PAUSED ? 'storage-verification-paused' : 'verified-storage';
 const TRIAGED_FINDING_READINESS_MODE: FindingProjectionReadinessMode =
   FINDINGS_RECONCILIATION_PAUSED ? 'storage-and-triage-reconciliation-paused' : 'verified-storage';
+// Findings are verified by the backend's five-minute reconciliation schedule, and triage needs the next pass.
+const FINDING_READINESS_TIMEOUT_MS = FINDINGS_RECONCILIATION_PAUSED
+  ? PROJECTION_TIMEOUT_MS
+  : 360_000;
+const JOURNEY_TIMEOUT_MS = FINDINGS_RECONCILIATION_PAUSED ? 360_000 : 1_080_000;
 
 interface JourneyFinding {
   id: string;
@@ -237,7 +242,7 @@ e2eDescribe('Self-hosted target-to-triage release journey', () => {
 
   e2eTest(
     'completes discovery, triage, rescan, delta, and cancellation cleanup',
-    { timeout: 360_000 },
+    { timeout: JOURNEY_TIMEOUT_MS },
     async () => {
       const scope = await jsonRequest<{ id?: string }>('/scopes', {
         method: 'POST',
@@ -328,6 +333,7 @@ e2eDescribe('Self-hosted target-to-triage release journey', () => {
             INITIAL_FINDING_READINESS_MODE,
             (finding) => finding.scope_id === scopeId,
           ),
+        FINDING_READINESS_TIMEOUT_MS,
       );
       const finding = findings.items!.find((item) => item.scope_id === scopeId)!;
 
@@ -366,6 +372,7 @@ e2eDescribe('Self-hosted target-to-triage release journey', () => {
               item.triage?.status === 'triaged' &&
               item.triage.projectionVersion === triage.body.projectionVersion,
           ),
+        FINDING_READINESS_TIMEOUT_MS,
       );
 
       const update = await jsonRequest(`/workflows/${workflowId}`, {

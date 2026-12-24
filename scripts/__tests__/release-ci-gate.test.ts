@@ -64,6 +64,7 @@ describe('release CI gate', () => {
     expect(ci).toContain('smoke:production-compose');
     expect(ci).toContain("SENTRIS_INSTANCE: '0'");
     expect(ci).toContain('CI: true');
+    expect(ci).toContain("SENTRIS_TELEMETRY_DURABILITY_DISPOSABLE_PROJECT: 'true'");
   });
 
   it('runs the production topology smoke under both supported trust profiles', () => {
@@ -160,7 +161,7 @@ describe('release CI gate', () => {
     expect(releaseDocs).toContain('more than 10,000');
     expect(releaseDocs).toContain('125-second');
     expect(releaseDocs).toMatch(/10,420\s+seconds/);
-    expect(releaseDocs).toMatch(/5,800\s+seconds/);
+    expect(releaseDocs).toMatch(/6,400\s+seconds/);
     expect(releaseDocs).toMatch(/180\s+minutes/);
   });
 

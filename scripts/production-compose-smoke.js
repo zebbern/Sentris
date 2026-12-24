@@ -536,7 +536,8 @@ PGCONNECT_TIMEOUT=10 timeout -s TERM -k 5 20 dropdb --if-exists --force --userna
       name: 'critical-journey',
       command: 'bun',
       args: ['run', 'test:e2e:release'],
-      timeoutMs: 600 * SECOND_MS,
+      // The hardened journey waits for two scheduled five-minute finding reconciliations.
+      timeoutMs: (trustProfile === 'hardened' ? 1_200 : 600) * SECOND_MS,
     },
     ...(trustProfile === 'trusted-local'
       ? [

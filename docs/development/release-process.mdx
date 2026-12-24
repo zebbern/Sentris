@@ -235,7 +235,7 @@ readiness wait, then runs the initializer in the foreground and propagates its
 exit status. The sum of sequential command bounds, the nginx probe, a
 worst-case repeated lifecycle-database cleanup, and a worst-case repeated
 OpenSearch restart/readiness recovery is 10,420 seconds for `trusted-local` and
-5,800 seconds for `hardened`. The CI job timeout is 180
+6,400 seconds for `hardened`. The CI job timeout is 180
 minutes, leaving setup, Chromium-install, and final cleanup headroom without
 shortening the findings, lifecycle, telemetry, or dependency
 failure/readiness proofs.

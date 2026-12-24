@@ -25,7 +25,13 @@ const writeStderr = () => {
   const chunk = Buffer.alloc(Math.min(64 * 1024, remaining), 120);
   let written = 0;
   while (written < remaining) {
-    written += writeSync(2, chunk, 0, Math.min(chunk.length, remaining - written));
+    try {
+      written += writeSync(2, chunk, 0, Math.min(chunk.length, remaining - written));
+    } catch (error) {
+      // Importing the stdio server makes stderr non-blocking on Linux, so wait for the reader.
+      if (error.code !== 'EAGAIN') throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    }
   }
 };
 if (process.env.MCP_SPAWN_LOG) {

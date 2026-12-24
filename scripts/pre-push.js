@@ -126,10 +126,7 @@ function isRootTypeScriptInput(file) {
 }
 
 function isTestFile(file) {
-  return (
-    /(^|\/)__tests__\/.*\.[cm]?[jt]sx?$/.test(file) ||
-    /(^|\/)[^/]+\.(test|spec)\.[cm]?[jt]sx?$/.test(file)
-  );
+  return /(^|\/)[^/]+\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
 }
 
 function expandAffectedWorkspaces(initialNames, workspaces) {

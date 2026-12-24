@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import { z } from 'zod';
 
 import type { AuthContext } from '../auth/types';
@@ -14,6 +13,7 @@ import {
 import { AuditLogRepository } from './audit-log.repository';
 import type { OutboxExecutor } from '../outbox/enqueue-outbox-event';
 import { currentAuditRequestMeta } from './audit-request-context';
+import { OnOutboxEvent } from '../outbox/on-outbox-event.decorator';
 
 export interface AuditRequestMeta {
   ip?: string | null;
@@ -190,7 +190,7 @@ export class AuditLogService {
     return values;
   }
 
-  @OnEvent(AUDIT_PERSIST_EVENT, { async: true })
+  @OnOutboxEvent(AUDIT_PERSIST_EVENT)
   async handlePersistEvent(payload: unknown): Promise<void> {
     const event = AuditPersistEventSchema.parse(payload);
     await this.repository.insert({

@@ -66,6 +66,7 @@ function makeScenario(
     leaveDirectoryWithoutMetadataAfterTerminal?: boolean;
     leaveResourcesAfterTerminal?: boolean;
     leaveRetriedDirectoryWithoutMetadataAfterTerminal?: boolean;
+    metadataReadErrorAfterTerminal?: string;
     omitReplacementAttempt?: boolean;
   } = {},
 ) {
@@ -221,6 +222,14 @@ function makeScenario(
               : '/sentris-docker-io/metadata/exchange-a.json',
           );
         }
+        if (
+          afterTerminal &&
+          inventoryRound === 5 &&
+          options.metadataReadErrorAfterTerminal &&
+          root === '/sentris-docker-io/metadata'
+        ) {
+          resourcePaths.push('/sentris-docker-io/metadata/exchange-a.json');
+        }
         if (retryResourceBeforeTerminal) {
           if (root === '/sentris-docker-io/runs') {
             resourcePaths.push('/sentris-docker-io/runs/exchange-b');
@@ -240,6 +249,11 @@ function makeScenario(
         };
       }
       if (composeArgs[0] === 'exec' && composeArgs[2] === 'dind' && composeArgs[3] === 'cat') {
+        if (cancelled && options.metadataReadErrorAfterTerminal) {
+          throw new Error(
+            `${command} ${args.join(' ')} failed: Command failed: ${command} ${args.join(' ')}\n${options.metadataReadErrorAfterTerminal}\n`,
+          );
+        }
         const resourceId = composeArgs[4].endsWith('/exchange-b.json')
           ? 'exchange-b'
           : 'exchange-a';
@@ -473,6 +487,30 @@ describe('production worker crash/reconciliation smoke', () => {
     ).rejects.toThrow(
       /Run-scoped resources remained after terminalization.*container-a.*volume-a.*exchange-a/,
     );
+  });
+
+  it('treats exchange metadata deleted between listing and reading as already cleaned up', async () => {
+    const module = requireHarness();
+    const scenario = makeScenario({
+      metadataReadErrorAfterTerminal:
+        "cat: can't open '/sentris-docker-io/metadata/exchange-a.json': No such file or directory",
+    });
+
+    await module.runWorkerCrashRecoverySmoke(baseEnvironment(), scenario.dependencies);
+
+    expect(scenario.events.at(-1)).toBe('workflow-deleted');
+  });
+
+  it('still fails when exchange metadata cannot be read for another reason', async () => {
+    const module = requireHarness();
+    const scenario = makeScenario({
+      metadataReadErrorAfterTerminal:
+        "cat: can't open '/sentris-docker-io/metadata/exchange-a.json': Permission denied",
+    });
+
+    await expect(
+      module.runWorkerCrashRecoverySmoke(baseEnvironment(), scenario.dependencies),
+    ).rejects.toThrow(/Permission denied/);
   });
 
   it('tracks the exact exchange directory even if its ownership metadata disappears first', async () => {

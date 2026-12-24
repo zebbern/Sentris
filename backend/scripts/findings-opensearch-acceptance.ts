@@ -1306,6 +1306,33 @@ export function createAbortableOpenSearchClient<TClient extends object>(
   return wrap(client);
 }
 
+/**
+ * The client's request timeout stops once response headers arrive, so a response
+ * that stalls mid-body would otherwise surface only as an unexplained phase deadline.
+ */
+export function reportStalledOpenSearchRequests(
+  client: Client,
+  log: (message: string) => void,
+  intervalMs = 15_000,
+): () => void {
+  const inFlight = new Map<unknown, { label: string; startedAt: number }>();
+  client.on('request', (_error, { meta }) => {
+    const { method, path } = meta.request.params;
+    inFlight.set(meta.request.id, { label: `${method} ${path}`, startedAt: performance.now() });
+  });
+  client.on('response', (_error, { meta }) => {
+    inFlight.delete(meta.request.id);
+  });
+  const timer = setInterval(() => {
+    for (const { label, startedAt } of inFlight.values()) {
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      if (elapsedMs < intervalMs) continue;
+      log(`[findings-opensearch] still waiting after ${elapsedMs}ms for ${label}`);
+    }
+  }, intervalMs);
+  return () => clearInterval(timer);
+}
+
 export async function sleepWithAbort(
   ms: number,
   signal: AbortSignal,
@@ -2441,6 +2468,7 @@ async function reconcileOrganization(
   let cycles = 0;
   while (cycles < Math.ceil(expectedRows / 500) + 3) {
     context.signal.throwIfAborted();
+    const startedAt = performance.now();
     const batch = await context.reconciler.reconcileOrganizationBatch(
       organizationId,
       500,
@@ -2448,6 +2476,9 @@ async function reconcileOrganization(
     );
     invariant(!batch.skipped, `reconciliation lock was unavailable for ${organizationId}`);
     cycles += 1;
+    context.log(
+      `[findings-opensearch] reconciled ${batch.state.checked}/${expectedRows} (batch took ${Math.round(performance.now() - startedAt)}ms)`,
+    );
     if (batch.cycleComplete) {
       invariant(
         batch.state.checked === expectedRows &&
@@ -3654,6 +3685,7 @@ export async function runFindingsOpenSearchAcceptance(
       requestTimeout: FINDINGS_OPENSEARCH_REQUEST_TIMEOUT_MS,
     });
   const client = createAbortableOpenSearchClient(rawClient, () => activeSignal);
+  const stopStalledRequestReports = reportStalledOpenSearchRequests(rawClient, log);
   const pool =
     dependencies.createPool?.(config.databaseTarget.connectionString) ??
     new Pool({
@@ -3777,6 +3809,8 @@ export async function runFindingsOpenSearchAcceptance(
     log('[findings-opensearch] real OpenSearch acceptance passed');
   } catch (error) {
     acceptanceError = error;
+  } finally {
+    stopStalledRequestReports();
   }
 
   const closeErrors: unknown[] = [];

@@ -3,7 +3,8 @@
 # ============================================================================
 # BASE STAGE
 # ============================================================================
-FROM oven/bun:1.3.10 AS base
+# Keep at 1.3.14 or later: in 1.3.10, large node:http responses could stop partway and never finish.
+FROM oven/bun:1.3.14 AS base
 # Install system deps
 RUN apt-get update && \
     apt-get install -y ca-certificates curl gnupg lsb-release procps python3 make g++ && \

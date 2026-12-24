@@ -1,6 +1,6 @@
 import { expect, beforeAll, afterAll } from 'bun:test';
 import { createMCPClient, type MCPClient } from '@ai-sdk/mcp';
-import { generateText, stepCountIs } from 'ai';
+import { generateText, stepCountIs, type ToolSet } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 
 import {
@@ -148,7 +148,7 @@ e2eDescribe('Studio MCP: AI SDK Integration', () => {
       });
 
       try {
-        const tools = await client.tools();
+        const tools = (await client.tools()) as ToolSet;
 
         const openai = createOpenAI({
           baseURL: 'https://api.z.ai/api/coding/paas/v4',
@@ -261,7 +261,7 @@ e2eDescribe('Studio MCP: AI SDK Integration', () => {
     });
 
     try {
-      const tools = await client.tools();
+      const tools = (await client.tools()) as ToolSet;
 
       const openai = createOpenAI({
         baseURL: 'https://api.z.ai/api/coding/paas/v4',

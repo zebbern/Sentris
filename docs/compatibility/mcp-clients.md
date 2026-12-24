@@ -12,7 +12,7 @@ Verified 2026-07-31 against the npm registry and official MCP documentation.
 | `@modelcontextprotocol/sdk`    | `^1.30.0`      | `1.30.0`         | Node `>=18`         | Transitional outbound proxy and Studio v1 surface       |
 | `@ai-sdk/mcp`                  | `^1.0.66`      | `1.0.66`         | Node `>=18`         | AI SDK 6 compatibility client; remain on the `1.x` line |
 
-The repository runtime is Node `22.16.0` and Bun `1.3.10`; Node satisfies every selected package's engine requirement, and Bun is the repository package manager. The v2 packages are intentionally added alongside `@modelcontextprotocol/sdk` v1: the official v2 migration guide prescribes this incremental order. Do not install `@ai-sdk/mcp` `2.x` in this migration slice because it targets the AI SDK 7 line, while Sentris uses AI SDK 6.
+The repository runtime is Node `22.16.0` and Bun `1.3.14`; Node satisfies every selected package's engine requirement, and Bun is the repository package manager. The v2 packages are intentionally added alongside `@modelcontextprotocol/sdk` v1: the official v2 migration guide prescribes this incremental order. Do not install `@ai-sdk/mcp` `2.x` in this migration slice because it targets the AI SDK 7 line, while Sentris uses AI SDK 6.
 
 Official sources:
 

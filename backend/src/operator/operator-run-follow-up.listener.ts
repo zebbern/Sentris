@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import { WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
 import type { RunLifecycleEvent } from '@sentris/shared';
 
@@ -7,6 +6,7 @@ import { TemporalService } from '../temporal/temporal.service';
 import { WorkflowRunRepository } from '../workflows/repository/workflow-run.repository';
 import { OperatorRepository } from './operator.repository';
 import { readOperatorTurnPayload } from './operator-turn-payload';
+import { OnOutboxEvent } from '../outbox/on-outbox-event.decorator';
 
 const OPERATOR_RUN_FOLLOW_UP_WORKFLOW_TYPE = 'operatorRunFollowUpWorkflow';
 
@@ -18,7 +18,7 @@ export class OperatorRunFollowUpListener {
     private readonly temporalService: TemporalService,
   ) {}
 
-  @OnEvent('run.status.terminal', { async: true })
+  @OnOutboxEvent('run.status.terminal')
   async handleRunTerminal(payload: RunLifecycleEvent): Promise<void> {
     const run = await this.workflowRunRepository.findByRunId(payload.runId, {
       organizationId: payload.organizationId,

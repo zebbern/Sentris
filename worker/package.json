@@ -14,7 +14,7 @@
   "scripts": {
     "dev": "bun x tsx src/temporal/workers/dev.worker.ts",
     "start": "bun run dist/temporal/workers/dev.worker.js",
-    "build": "tsc",
+    "build": "tsc --build",
     "lint": "eslint . --cache --cache-location ../.cache/eslint/worker/ --cache-strategy content",
     "typecheck": "tsc --build",
     "test": "bun test"
