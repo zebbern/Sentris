@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 
 import type { NewAssetRecord, NodeIORecord } from '../database/schema';
 import { NodeIORepository } from '../node-io/node-io.repository';
@@ -7,6 +6,7 @@ import { StorageService } from '../storage/storage.service';
 import { WorkflowRunRepository } from '../workflows/repository/workflow-run.repository';
 import { extractAssets, RECON_COMPONENT_IDS } from './asset-extractor';
 import { AssetInventoryRepository } from './assets.repository';
+import { OnOutboxEvent } from '../outbox/on-outbox-event.decorator';
 
 /** Payload emitted on the `asset.nodeio.completed` event. */
 export interface AssetNodeIoCompletedEvent {
@@ -31,7 +31,7 @@ export class AssetInventoryService {
    * per-target asset inventory. The event is dispatched from the durable
    * outbox, so failures must escape and be retried rather than be acknowledged.
    */
-  @OnEvent('asset.nodeio.completed', { async: true })
+  @OnOutboxEvent('asset.nodeio.completed')
   async onNodeIoCompleted(event: AssetNodeIoCompletedEvent): Promise<void> {
     try {
       if (event.componentId && !RECON_COMPONENT_IDS.has(event.componentId)) {

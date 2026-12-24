@@ -1,4 +1,5 @@
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
+import { Test } from '@nestjs/testing';
 import { describe, expect, it, mock } from 'bun:test';
 
 import {
@@ -8,6 +9,7 @@ import {
   type OutboxIntervalHandle,
   type OutboxRepositoryPort,
 } from '../outbox-dispatcher.service';
+import { OnOutboxEvent } from '../on-outbox-event.decorator';
 
 function event(overrides: Partial<ClaimedOutboxEvent> = {}): ClaimedOutboxEvent {
   return {
@@ -59,7 +61,45 @@ class ControlledIntervalScheduler implements OutboxDispatcherScheduler {
   }
 }
 
+class NestListeners {
+  slowFinished = false;
+
+  @OnOutboxEvent('test.changed')
+  async fails(): Promise<void> {
+    throw new Error('listener failed');
+  }
+
+  @OnOutboxEvent('test.changed')
+  async isSlow(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    this.slowFinished = true;
+  }
+}
+
 describe('OutboxDispatcherService', () => {
+  it('retries when a listener registered through Nest fails, once the others finish', async () => {
+    const module = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
+      providers: [NestListeners],
+    }).compile();
+    await module.init();
+    const listeners = module.get(NestListeners);
+    const repo = repository([event()]);
+    repo.reschedule.mockImplementation(async () => {
+      expect(listeners.slowFinished).toBe(true);
+    });
+
+    await new OutboxDispatcherService(repo, module.get(EventEmitter2)).drainOnce();
+
+    expect(repo.markCompleted).not.toHaveBeenCalled();
+    expect(repo.reschedule).toHaveBeenCalledWith('event-1', expect.any(String), {
+      dead: false,
+      delayMs: 1_000,
+      error: 'listener failed',
+    });
+    await module.close();
+  });
+
   it('awaits listeners before marking an event complete', async () => {
     const repo = repository([event()]);
     const emitter = new EventEmitter2();

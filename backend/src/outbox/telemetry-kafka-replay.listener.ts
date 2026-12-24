@@ -1,6 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OnEvent } from '@nestjs/event-emitter';
 import { Kafka, logLevel as KafkaLogLevel, type Producer } from 'kafkajs';
 import {
   DURABLE_KAFKA_PUBLISH_EVENT,
@@ -12,6 +11,7 @@ import { z } from 'zod';
 
 import { areIngestServicesEnabled, type IngestConfig, type KafkaConfig } from '../config';
 import { KafkaTopicResolver } from '../common/kafka-topic-resolver';
+import { OnOutboxEvent } from './on-outbox-event.decorator';
 
 const DurableKafkaPublishPayloadSchema = z.object({
   topic: z.string().min(1).max(249),
@@ -66,7 +66,7 @@ export class TelemetryKafkaReplayListener implements OnModuleDestroy {
         : undefined;
   }
 
-  @OnEvent(DURABLE_KAFKA_PUBLISH_EVENT, { async: true })
+  @OnOutboxEvent(DURABLE_KAFKA_PUBLISH_EVENT)
   async republish(rawPayload: unknown): Promise<void> {
     const payload: DurableKafkaPublishPayload = DurableKafkaPublishPayloadSchema.parse(rawPayload);
     if (!this.allowedTopics.has(payload.topic)) {
