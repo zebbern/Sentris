@@ -157,7 +157,7 @@ not restore the full serial suite to every local push.
 just db-reset                              # Reset active instance database
 bun run migrate                            # Apply checksum-verified migrations
 bun --cwd=backend run migration:generate -- --name <name> # Generate + seal a reviewed artifact
-bun --cwd=backend run db:studio            # View data
+bun --cwd=backend run drizzle-kit studio   # View data
 ```
 
 `backend/migrations` is authoritative. `backend/drizzle` is historical only. The
