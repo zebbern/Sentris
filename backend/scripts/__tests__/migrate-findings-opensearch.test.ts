@@ -67,9 +67,15 @@ function makeClient() {
     search: jest.fn().mockResolvedValue({ body: { hits: { hits: [] } } }),
     deletePit: jest.fn().mockResolvedValue({ body: { succeeded: true } }),
     index: jest.fn().mockResolvedValue({ body: { result: 'created' } }),
-    reindex: jest.fn().mockResolvedValue({
-      body: { timed_out: false, failures: [], total: 1, created: 0, updated: 1 },
-    }),
+    reindex: jest.fn().mockResolvedValue({ body: { task: 'node-1:42' } }),
+    tasks: {
+      get: jest.fn().mockResolvedValue({
+        body: {
+          completed: true,
+          response: { timed_out: false, failures: [], total: 1, created: 1, updated: 0 },
+        },
+      }),
+    },
   };
 }
 
@@ -137,6 +143,12 @@ describe('checked findings OpenSearch migration', () => {
     expect(
       client.reindex.mock.calls.every(([request]) => request.body.dest.op_type === 'create'),
     ).toBe(true);
+    // OpenSearch rejects `conflicts` as a query parameter on _reindex.
+    expect(
+      client.reindex.mock.calls.every(
+        ([request]) => request.body.conflicts === 'proceed' && !('conflicts' in request),
+      ),
+    ).toBe(true);
     expect(
       client.reindex.mock.calls.every(
         ([request]) =>
@@ -174,20 +186,51 @@ describe('checked findings OpenSearch migration', () => {
     expect(result.migratedDocuments).toBe(3);
   });
 
-  it('fails closed when OpenSearch reports a timed-out or partial reindex', async () => {
+  it('starts each reindex once and waits for its task before the integrity step', async () => {
     const client = makeClient();
-    client.reindex.mockResolvedValueOnce({
-      body: {
-        timed_out: true,
-        failures: [{ cause: { reason: 'shard unavailable' } }],
-        total: 1,
-        created: 0,
-        updated: 0,
-      },
-    });
+    client.indices.get.mockResolvedValue({ body: { 'security-findings-org-1-2026.07.24': {} } });
+    client.tasks.get
+      .mockResolvedValueOnce({ body: { completed: false } })
+      .mockResolvedValueOnce({ body: { completed: false } });
 
-    await expect(migrateFindingsIndices(client as never, 'org-1', true)).rejects.toThrow(
-      'Reindex incomplete',
+    const result = await migrateFindingsIndices(client as never, 'org-1', true);
+
+    expect(client.reindex).toHaveBeenCalledTimes(1);
+    expect(client.reindex).toHaveBeenCalledWith(
+      expect.objectContaining({ wait_for_completion: false }),
+      { maxRetries: 0 },
     );
+    expect(client.tasks.get.mock.calls).toEqual(Array(3).fill([{ task_id: 'node-1:42' }]));
+    expect(client.tasks.get.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      client.createPit.mock.invocationCallOrder[0],
+    );
+    expect(result.migratedDocuments).toBe(1);
+  });
+
+  it.each([
+    ['timed out', { response: { timed_out: true, failures: [] } }, 'timed_out=true'],
+    [
+      'had document failures',
+      { response: { timed_out: false, failures: [{ cause: { reason: 'shard unavailable' } }] } },
+      'failures=1',
+    ],
+    [
+      'was canceled',
+      { response: { timed_out: false, failures: [], canceled: 'by user request' } },
+      'canceled=true',
+    ],
+    [
+      'failed',
+      { error: { type: 'index_not_found_exception', reason: 'no such index' } },
+      'no such index',
+    ],
+    ['stored no result', {}, 'no result stored'],
+  ])('fails closed when the reindex task %s', async (_outcome, task, message) => {
+    const client = makeClient();
+    client.tasks.get.mockResolvedValueOnce({ body: { completed: true, ...task } });
+
+    await expect(migrateFindingsIndices(client as never, 'org-1', true)).rejects.toThrow(message);
+    expect(client.reindex).toHaveBeenCalledTimes(1);
+    expect(client.createPit).not.toHaveBeenCalled();
   });
 });
