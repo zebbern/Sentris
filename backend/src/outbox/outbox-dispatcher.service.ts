@@ -43,8 +43,9 @@ const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const BASE_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 15 * 60 * 1_000;
 const MAX_ERROR_LENGTH = 4_000;
-export const OUTBOX_LEASE_MS = 5 * 60 * 1_000;
-export const OUTBOX_LEASE_HEARTBEAT_INTERVAL_MS = 60 * 1_000;
+/** Also how long an event waits for a retry when the backend is killed while delivering it. */
+export const OUTBOX_LEASE_MS = 60 * 1_000;
+export const OUTBOX_LEASE_HEARTBEAT_INTERVAL_MS = 15 * 1_000;
 export const OUTBOX_DISPATCHER_SCHEDULER = Symbol('OUTBOX_DISPATCHER_SCHEDULER');
 
 export interface OutboxIntervalHandle {
@@ -70,7 +71,7 @@ export class OutboxDispatcherService implements OnApplicationBootstrap, OnModule
   private readonly logger = new Logger(OutboxDispatcherService.name);
   private readonly workerId = randomUUID();
   private readonly scheduler: OutboxDispatcherScheduler;
-  private draining = false;
+  private activeDrain: Promise<void> | undefined;
   private timer: OutboxIntervalHandle | undefined;
 
   constructor(
@@ -92,39 +93,35 @@ export class OutboxDispatcherService implements OnApplicationBootstrap, OnModule
     this.timer.unref?.();
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     if (this.timer) {
       this.scheduler.clearInterval(this.timer);
       this.timer = undefined;
     }
+    // Let listeners finish instead of cutting off work such as a notification mid-send.
+    await this.activeDrain?.catch(() => undefined);
   }
 
   async drainOnce(batchSize = DEFAULT_BATCH_SIZE): Promise<void> {
-    if (this.draining) return;
-    this.draining = true;
+    if (this.activeDrain) return;
+    this.activeDrain = this.drainBatch(batchSize);
 
     try {
-      const events = await this.repository.claimBatch(this.workerId, batchSize);
-      await Promise.all(events.map((event) => this.dispatch(event)));
+      await this.activeDrain;
     } finally {
-      this.draining = false;
+      this.activeDrain = undefined;
     }
+  }
+
+  private async drainBatch(batchSize: number): Promise<void> {
+    const events = await this.repository.claimBatch(this.workerId, batchSize);
+    await Promise.all(events.map((event) => this.dispatch(event)));
   }
 
   private async dispatch(event: ClaimedOutboxEvent): Promise<void> {
     const heartbeat = this.startLeaseHeartbeat(event.id);
     try {
-      const listenerResults = await this.eventEmitter.emitAsync(event.eventType, {
-        ...event.payload,
-        outbox: {
-          eventId: event.id,
-          dedupeKey: event.dedupeKey,
-          attempt: event.attempts,
-        },
-      });
-      if (listenerResults.length === 0) {
-        throw new Error(`No listener registered for outbox event type ${event.eventType}`);
-      }
+      await this.notifyListeners(event);
       const heartbeatError = await heartbeat.stop();
       if (heartbeatError) {
         throw heartbeatError;
@@ -146,6 +143,31 @@ export class OutboxDispatcherService implements OnApplicationBootstrap, OnModule
       } else {
         this.logger.warn(`Outbox event rescheduled ${detail}: ${message}`);
       }
+    }
+  }
+
+  /** Waits for every listener, so a retry never overlaps one that is still running. */
+  private async notifyListeners(event: ClaimedOutboxEvent): Promise<void> {
+    const listeners = this.eventEmitter.listeners(event.eventType);
+    if (listeners.length === 0) {
+      throw new Error(`No listener registered for outbox event type ${event.eventType}`);
+    }
+
+    const results = await Promise.allSettled(
+      listeners.map(async (listener) =>
+        listener({
+          ...event.payload,
+          outbox: {
+            eventId: event.id,
+            dedupeKey: event.dedupeKey,
+            attempt: event.attempts,
+          },
+        }),
+      ),
+    );
+    const failures = results.filter((result) => result.status === 'rejected');
+    if (failures.length > 0) {
+      throw new Error(failures.map((failure) => this.errorMessage(failure.reason)).join('; '));
     }
   }
 

@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 
 import type { RunLifecycleEvent } from '@sentris/shared';
 import { NotificationChannelRepository } from './repository/notification-channel.repository';
@@ -9,6 +8,7 @@ import { DiscordNotificationAdapter } from './adapters/discord.adapter';
 import type { NotificationAdapterResult } from './adapters/notification.adapter';
 import type { NotificationChannelRecord } from '../database/schema';
 import { parseManualResendReservation } from './manual-resend-reservation';
+import { OnOutboxEvent } from '../outbox/on-outbox-event.decorator';
 
 interface DurableRunLifecycleEvent extends RunLifecycleEvent {
   outbox?: {
@@ -49,7 +49,7 @@ export class NotificationDispatcherService {
     private readonly discordAdapter: DiscordNotificationAdapter,
   ) {}
 
-  @OnEvent('run.status.terminal', { async: true })
+  @OnOutboxEvent('run.status.terminal')
   async handleRunTerminal(payload: DurableRunLifecycleEvent): Promise<void> {
     const eventType = STATUS_TO_EVENT_TYPE[payload.status];
     if (!eventType) {

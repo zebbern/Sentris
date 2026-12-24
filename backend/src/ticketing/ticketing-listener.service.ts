@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 
 import type { FindingTriageChangedEvent, TicketingConnectionConfig } from '@sentris/shared';
 import { TicketingService } from './ticketing.service';
@@ -8,6 +7,7 @@ import {
   type JiraWebhookRegistrationRequestedEvent,
   TicketingRepository,
 } from './ticketing.repository';
+import { OnOutboxEvent } from '../outbox/on-outbox-event.decorator';
 
 @Injectable()
 export class TicketingListenerService {
@@ -18,7 +18,7 @@ export class TicketingListenerService {
     private readonly repository: TicketingRepository,
   ) {}
 
-  @OnEvent('finding.triage.changed', { async: true })
+  @OnOutboxEvent('finding.triage.changed')
   async handleFindingTriageChanged(event: FindingTriageChangedEvent): Promise<void> {
     try {
       this.requireProjectionVersion(event.projectionVersion);
@@ -97,7 +97,7 @@ export class TicketingListenerService {
     }
   }
 
-  @OnEvent(JIRA_WEBHOOK_REGISTRATION_EVENT_TYPE, { async: true })
+  @OnOutboxEvent(JIRA_WEBHOOK_REGISTRATION_EVENT_TYPE)
   async handleJiraWebhookRegistrationRequested(
     event: JiraWebhookRegistrationRequestedEvent,
   ): Promise<void> {
