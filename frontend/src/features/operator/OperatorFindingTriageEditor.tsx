@@ -109,6 +109,7 @@ export function OperatorFindingTriageEditor({
             value={assigneeUserId}
             onChange={setAssigneeUserId}
             disabled={editingDisabled}
+            className="h-8 text-xs"
           />
         </div>
       </div>
@@ -171,11 +172,21 @@ export function OperatorFindingTriageFeedback({ action }: { action: OperatorActi
   const input = OperatorUpdateFindingTriageInputSchema.safeParse(action.arguments);
   if (!input.success) return null;
 
-  if (isUnfinishedAction(action.status)) return <p>Updating triage…</p>;
-  if (action.status === 'succeeded') return <p>Triage updated.</p>;
-  if (action.status === 'failed') {
-    return <p role="alert">Triage update failed: {action.error ?? 'Unknown error'}</p>;
+  if (isUnfinishedAction(action.status)) {
+    return <p className="text-[10px] text-muted-foreground">Updating triage…</p>;
   }
-  if (action.status === 'rejected') return <p>Triage update was not approved.</p>;
+  if (action.status === 'succeeded') {
+    return <p className="text-[10px] text-muted-foreground">Triage updated.</p>;
+  }
+  if (action.status === 'failed') {
+    return (
+      <p role="alert" className="text-[10px] text-destructive">
+        Triage update failed: {action.error ?? 'Unknown error'}
+      </p>
+    );
+  }
+  if (action.status === 'rejected') {
+    return <p className="text-[10px] text-muted-foreground">Triage update was not approved.</p>;
+  }
   return null;
 }

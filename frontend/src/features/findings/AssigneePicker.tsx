@@ -17,6 +17,7 @@ interface AssigneePickerProps {
   onChange: (userId: string | null) => void;
   isLoading?: boolean;
   disabled?: boolean;
+  className?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,6 +59,7 @@ export function AssigneePicker({
   onChange,
   isLoading = false,
   disabled = false,
+  className,
 }: AssigneePickerProps) {
   const [open, setOpen] = useState(false);
   const { data: membersResponse, isLoading: isMembersLoading } = useOrgMembersQuery();
@@ -78,7 +80,7 @@ export function AssigneePicker({
           role="combobox"
           aria-expanded={open}
           aria-label="Select assignee"
-          className="w-full justify-between h-9 text-sm"
+          className={cn('w-full justify-between h-9 text-sm', className)}
           disabled={disabled || isLoading}
         >
           {isLoading ? (
