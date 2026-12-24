@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DURABLE_KAFKA_PUBLISH_EVENT } from '@sentris/shared';
-import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { alias } from 'drizzle-orm/pg-core';
 import { createHash } from 'node:crypto';
@@ -15,6 +15,7 @@ import {
   OUTBOX_LEASE_MS,
   OutboxRepositoryPort,
   type ClaimedOutboxEvent,
+  type OutboxClaimSkip,
   type RescheduleOutboxEventInput,
 } from './outbox-dispatcher.service';
 import type { OutboxExecutor } from './enqueue-outbox-event';
@@ -316,7 +317,11 @@ export class OutboxRepository extends OutboxRepositoryPort {
     return rowsFromExecuteResult<{ id: string }>(result).length;
   }
 
-  async claimBatch(workerId: string, limit: number): Promise<ClaimedOutboxEvent[]> {
+  async claimBatch(
+    workerId: string,
+    limit: number,
+    skip: OutboxClaimSkip = { eventIds: [], eventTypes: [] },
+  ): Promise<ClaimedOutboxEvent[]> {
     const boundedLimit = Math.max(1, Math.min(Math.trunc(limit), MAX_BATCH_SIZE));
     const leaseExpiredBefore = new Date(Date.now() - OUTBOX_LEASE_MS);
     const candidate = alias(outboxEventsTable, 'claim_candidate');
@@ -335,6 +340,8 @@ export class OutboxRepository extends OutboxRepositoryPort {
             AND ${candidate.lockedAt} <= ${leaseExpiredBefore}
           )
         )
+        AND ${notInArray(candidate.id, skip.eventIds)}
+        AND ${notInArray(candidate.eventType, skip.eventTypes)}
         AND NOT EXISTS (
           SELECT 1
           FROM ${outboxEventsTable} AS ${predecessor}

@@ -171,7 +171,10 @@ The outbox dispatcher claims rows with leases, emits them to in-process
 listeners, and marks them complete only after every listener succeeds.
 Failures use bounded exponential retry and eventually become visible
 dead-letter rows. EventEmitter2 remains the local listener mechanism; the
-PostgreSQL outbox is the durability boundary.
+PostgreSQL outbox is the durability boundary. A slow listener does not hold up
+other events: each poll claims a new batch while earlier ones are still running,
+skipping any event type that already has many events in flight. Events for the
+same aggregate are still delivered one at a time, in order.
 
 ### Audit durability
 

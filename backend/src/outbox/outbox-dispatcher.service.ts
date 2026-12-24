@@ -27,8 +27,18 @@ export interface RescheduleOutboxEventInput {
   error: string;
 }
 
+/** Work this process already has in flight, which a new claim must leave alone. */
+export interface OutboxClaimSkip {
+  eventIds: string[];
+  eventTypes: string[];
+}
+
 export abstract class OutboxRepositoryPort {
-  abstract claimBatch(workerId: string, limit: number): Promise<ClaimedOutboxEvent[]>;
+  abstract claimBatch(
+    workerId: string,
+    limit: number,
+    skip?: OutboxClaimSkip,
+  ): Promise<ClaimedOutboxEvent[]>;
   abstract renewLease(eventId: string, workerId: string): Promise<boolean>;
   abstract markCompleted(eventId: string, workerId: string): Promise<void>;
   abstract reschedule(
@@ -39,6 +49,11 @@ export abstract class OutboxRepositoryPort {
 }
 
 const DEFAULT_BATCH_SIZE = 50;
+/**
+ * An event type with this many events in flight is not claimed again until some finish, so a
+ * stalled listener only holds up its own type. Keeps each type below this plus one batch.
+ */
+const BUSY_EVENT_TYPE_THRESHOLD = 25;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const BASE_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 15 * 60 * 1_000;
@@ -61,6 +76,11 @@ interface ActiveLeaseHeartbeat {
   stop(): Promise<Error | undefined>;
 }
 
+interface InFlightEvent {
+  eventType: string;
+  delivery: Promise<void>;
+}
+
 const SYSTEM_SCHEDULER: OutboxDispatcherScheduler = {
   setInterval: (callback, intervalMs) => setInterval(callback, intervalMs),
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
@@ -71,7 +91,8 @@ export class OutboxDispatcherService implements OnApplicationBootstrap, OnModule
   private readonly logger = new Logger(OutboxDispatcherService.name);
   private readonly workerId = randomUUID();
   private readonly scheduler: OutboxDispatcherScheduler;
-  private activeDrain: Promise<void> | undefined;
+  private readonly inFlight = new Map<string, InFlightEvent>();
+  private activeClaim: Promise<Promise<void>[]> | undefined;
   private timer: OutboxIntervalHandle | undefined;
 
   constructor(
@@ -99,23 +120,45 @@ export class OutboxDispatcherService implements OnApplicationBootstrap, OnModule
       this.timer = undefined;
     }
     // Let listeners finish instead of cutting off work such as a notification mid-send.
-    await this.activeDrain?.catch(() => undefined);
+    await this.activeClaim?.catch(() => undefined);
+    await Promise.allSettled([...this.inFlight.values()].map(({ delivery }) => delivery));
   }
 
+  /** Delivers one batch. Only claims are exclusive, so a slow batch does not delay the next. */
   async drainOnce(batchSize = DEFAULT_BATCH_SIZE): Promise<void> {
-    if (this.activeDrain) return;
-    this.activeDrain = this.drainBatch(batchSize);
+    if (this.activeClaim) return;
+    this.activeClaim = this.claimAndDeliver(batchSize);
 
+    let deliveries: Promise<void>[];
     try {
-      await this.activeDrain;
+      deliveries = await this.activeClaim;
     } finally {
-      this.activeDrain = undefined;
+      this.activeClaim = undefined;
     }
+    await Promise.all(deliveries);
   }
 
-  private async drainBatch(batchSize: number): Promise<void> {
-    const events = await this.repository.claimBatch(this.workerId, batchSize);
-    await Promise.all(events.map((event) => this.dispatch(event)));
+  private async claimAndDeliver(batchSize: number): Promise<Promise<void>[]> {
+    const events = await this.repository.claimBatch(this.workerId, batchSize, this.claimSkip());
+    return events.map((event) => {
+      const delivery = this.dispatch(event).finally(() => this.inFlight.delete(event.id));
+      this.inFlight.set(event.id, { eventType: event.eventType, delivery });
+      return delivery;
+    });
+  }
+
+  private claimSkip(): OutboxClaimSkip {
+    const countByType = new Map<string, number>();
+    for (const { eventType } of this.inFlight.values()) {
+      countByType.set(eventType, (countByType.get(eventType) ?? 0) + 1);
+    }
+    return {
+      // An expired lease does not mean the listener has stopped, so never reclaim a running event.
+      eventIds: [...this.inFlight.keys()],
+      eventTypes: [...countByType]
+        .filter(([, count]) => count >= BUSY_EVENT_TYPE_THRESHOLD)
+        .map(([eventType]) => eventType),
+    };
   }
 
   private async dispatch(event: ClaimedOutboxEvent): Promise<void> {
