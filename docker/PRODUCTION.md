@@ -1,13 +1,24 @@
-# Production Deployment Guide
+# OpenSearch Security Overlay Guide
 
-This guide covers deploying the analytics infrastructure with security and SaaS multitenancy enabled.
+This guide covers the OpenSearch/Dashboards security overlay. It is not a
+standalone production deployment guide: `docker-compose.prod.yml` overlays
+infrastructure services but does not define the backend, frontend, or worker.
+For a supported full-stack deployment, use
+[docs/self-hosting.mdx](../docs/self-hosting.mdx) as the authoritative guide.
+
+> **Current limitation:** the overlay is not production-ready. Its bundled
+> security configuration contains pre-generated system-user password hashes,
+> Dashboards still has a fixed `kibanaserver` password, and the advertised
+> password environment variables do not provision or rotate those users. Treat
+> this directory as implementation material until credential templating and a
+> full-stack secure topology are completed.
 
 ## Overview
 
-| Environment | Security | Multitenancy | Use Case                          |
-| ----------- | -------- | ------------ | --------------------------------- |
-| Development | Disabled | No           | Local development, fast iteration |
-| Production  | Enabled  | Yes (Strict) | Multi-tenant SaaS deployment      |
+| Configuration            | Security | Multitenancy | Use Case                             |
+| ------------------------ | -------- | ------------ | ------------------------------------ |
+| Development              | Disabled | No           | Local development, fast iteration    |
+| Security overlay (draft) | Enabled  | Yes (Strict) | Finishing and validating the overlay |
 
 ## SaaS Multitenancy Model
 
@@ -26,34 +37,38 @@ This guide covers deploying the analytics infrastructure with security and SaaS 
 {customer_id}-scans-*         # Scan results
 ```
 
-## Quick Start (Production)
+## Inspecting the Overlay
 
 ```bash
-# 1. Generate TLS certificates
-./scripts/generate-certs.sh
+# Run these commands from the repository root.
+# Generate local development certificates.
+docker/scripts/generate-certs.sh
 
-# 2. Set required environment variables
-export OPENSEARCH_ADMIN_PASSWORD="your-secure-admin-password"
-export OPENSEARCH_DASHBOARDS_PASSWORD="your-secure-dashboards-password"
-
-# 3. Start with production configuration
-docker compose -f docker-compose.infra.yml -f docker-compose.prod.yml up -d
+# Render the infrastructure-only configuration for review.
+docker compose \
+  -f docker/docker-compose.infra.yml \
+  -f docker/docker-compose.prod.yml \
+  config
 ```
+
+Do not use this command sequence as a production installation. The overlay does
+not start Sentris application services and does not yet have a supported path
+for provisioning non-default OpenSearch system-user credentials.
 
 ## Files Overview
 
-| File                             | Purpose                                             |
-| -------------------------------- | --------------------------------------------------- |
-| `docker-compose.infra.yml`       | Base infrastructure (dev mode, PM2 on host)         |
-| `docker-compose.full.yml`        | Full stack containerized (simple prod, no security) |
-| `docker-compose.prod.yml`        | Security overlay (combines with infra.yml for SaaS) |
-| `nginx/nginx.dev.conf`           | Nginx routing to host (PM2 services)                |
-| `nginx/nginx.prod.conf`          | Nginx routing to containers                         |
-| `opensearch-dashboards.yml`      | Dashboards config (dev)                             |
-| `opensearch-dashboards.prod.yml` | Dashboards config (prod with multitenancy)          |
-| `scripts/generate-certs.sh`      | TLS certificate generator                           |
-| `opensearch-security/`           | Security plugin configuration                       |
-| `certs/`                         | Generated certificates (gitignored)                 |
+| File                             | Purpose                                                   |
+| -------------------------------- | --------------------------------------------------------- |
+| `docker-compose.infra.yml`       | Base infrastructure (dev mode, PM2 on host)               |
+| `docker-compose.full.yml`        | Full stack containerized (simple prod, no security)       |
+| `docker-compose.prod.yml`        | OpenSearch security overlay (not a full-stack deployment) |
+| `nginx/nginx.dev.conf`           | Nginx routing to host (PM2 services)                      |
+| `nginx/nginx.prod.conf`          | Nginx routing to containers                               |
+| `opensearch-dashboards.yml`      | Dashboards config (dev)                                   |
+| `opensearch-dashboards.prod.yml` | Dashboards config (prod with multitenancy)                |
+| `scripts/generate-certs.sh`      | TLS certificate generator                                 |
+| `opensearch-security/`           | Security plugin configuration                             |
+| `certs/`                         | Generated certificates (gitignored)                       |
 
 See [README.md](README.md) for detailed usage of each compose file.
 
@@ -153,33 +168,42 @@ After setting up a customer, verify isolation:
 
 ```bash
 # As customer user - should only see their data
-curl -u user@customer.com:password \
+docker exec sentris-opensearch curl --fail --silent --show-error \
+  --cacert /usr/share/opensearch/config/certs/root-ca.pem \
+  -u user@customer.com:password \
   "https://localhost:9200/{customer_id}-*/_search"
 
 # Should NOT be able to access other customer's data (403 Forbidden)
-curl -u user@customer.com:password \
+docker exec sentris-opensearch curl --silent --show-error \
+  --cacert /usr/share/opensearch/config/certs/root-ca.pem \
+  -u user@customer.com:password \
   "https://localhost:9200/other_customer-*/_search"
 ```
 
+OpenSearch is not published on host port `9200` by the documented overlay.
+
 ## Environment Variables
 
-### Required for `docker-compose.full.yml` (Full Stack / Production)
+### Required for `docker-compose.full.yml` (Full Stack)
 
 The following variables **must** be set before running `docker compose -f docker-compose.full.yml up`.
 Docker Compose will fail fast with an error if any are missing.
 
-| Variable                  | Required | Description                                                                                 |
-| ------------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `SECRET_STORE_MASTER_KEY` | Yes      | 32-byte key for encrypting secrets at rest. Generate with `openssl rand -hex 16`            |
-| `SESSION_SECRET`          | Yes      | Secret used to sign session cookies. Generate with `openssl rand -base64 32`                |
-| `INTERNAL_SERVICE_TOKEN`  | Yes      | Shared token for worker→backend API authentication. Generate with `openssl rand -base64 32` |
+| Variable                      | Required | Description                                                                                 |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `SECRET_STORE_MASTER_KEY`     | Yes      | 32-byte key for encrypting secrets at rest. Generate with `openssl rand -hex 16`            |
+| `SESSION_SECRET`              | Yes      | Secret used to sign session cookies. Generate with `openssl rand -base64 32`                |
+| `INTERNAL_SERVICE_TOKEN`      | Yes      | Shared token for worker→backend API authentication. Generate with `openssl rand -base64 32` |
+| `SENTRIS_PUBLIC_API_BASE_URL` | Yes      | Externally reachable Sentris origin, for example `https://sentris.example.net`              |
 
-### Required for Production Security Overlay (`docker-compose.prod.yml`)
+### Security-overlay credentials
 
-| Variable                         | Required | Description                |
-| -------------------------------- | -------- | -------------------------- |
-| `OPENSEARCH_ADMIN_PASSWORD`      | Yes      | Admin user password        |
-| `OPENSEARCH_DASHBOARDS_PASSWORD` | Yes      | kibanaserver user password |
+There is currently no supported environment-variable contract for rotating the
+overlay's `admin` and `kibanaserver` credentials. `OPENSEARCH_ADMIN_PASSWORD`
+is consumed by a health check but does not update the stored admin hash, and
+`OPENSEARCH_DASHBOARDS_PASSWORD` is not consumed by the mounted Dashboards
+configuration. Finish password templating and security-index initialization
+before promoting this overlay to a deployment path.
 
 ## Updating Security Configuration
 
@@ -215,8 +239,11 @@ Common issues:
 ### Cannot connect to secured cluster
 
 ```bash
-# Test with curl
-curl -k -u admin:PASSWORD https://localhost:9200/_cluster/health
+# Test from inside the container; host port 9200 is not published by this overlay.
+docker exec sentris-opensearch curl --fail --silent --show-error \
+  --cacert /usr/share/opensearch/config/certs/root-ca.pem \
+  -u admin:CURRENT_CONFIGURED_PASSWORD \
+  https://localhost:9200/_cluster/health
 ```
 
 ### Customer cannot see their dashboards
@@ -239,11 +266,11 @@ If a customer can see another customer's data:
 **Development (no security):**
 
 ```bash
-docker compose -f docker-compose.infra.yml up -d
+docker compose -p sentris -f docker/docker-compose.infra.yml up -d
 ```
 
-**Production (with security):**
+**OpenSearch security overlay (infrastructure only):**
 
 ```bash
-docker compose -f docker-compose.infra.yml -f docker-compose.prod.yml up -d
+docker compose -p sentris -f docker/docker-compose.infra.yml -f docker/docker-compose.prod.yml up -d
 ```

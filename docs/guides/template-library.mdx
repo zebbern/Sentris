@@ -6,9 +6,9 @@ The Template Library lets you browse, use, and contribute reusable workflow temp
 
 The library has two tabs (URL: `?tab=official` or `?tab=community`; default **Official**):
 
-| Tab | Source | How it appears |
-| --- | --- | --- |
-| **Official** | Sentris-maintained templates (seed + GitHub sync) | Existing grid, Sync, filters, Configure & Run |
+| Tab           | Source                                                                                                               | How it appears                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Official**  | Sentris-maintained templates (seed + GitHub sync)                                                                    | Existing grid, Sync, filters, Configure & Run                              |
 | **Community** | Public catalog on `main` at [`community/template/`](https://github.com/zebbern/Sentris/tree/main/community/template) | Contributor shoutout cards; Preview → **Import** (admin) → Configure & Run |
 
 Community templates are only read from `main` after a PR merge (`index.json` + each `template.json`). Import re-fetches on the server and persists a **non-official** org template — it does **not** auto-run or bind secrets.
@@ -36,11 +36,11 @@ Click a template card to open the detail modal. The preview shows the full descr
 
 ## Using a Template
 
-1. Find a template and click **Use Template** (or open the detail modal and click **Use Template** from there).
-2. The Use Template modal opens. Review the template details and any required secrets.
-3. If the template requires secrets (API keys, tokens, etc.), you are prompted to map them to existing secrets in your workspace or create new ones. See [Secrets Management](./secrets-management) for details on creating secrets.
-4. Click **Create Workflow**. Sentris creates a new workflow from the template and redirects you to the Workflow Builder.
-5. Customize the workflow as needed — adjust parameters, add or remove components, then save.
+1. Find a template and click **Configure & Run**.
+2. The template modal opens. Review the template details and any required secrets.
+3. Review the template's setup badge before using it. A template can be ready with **No setup required**, need secret mappings, or need local tooling. Map any requested secrets to existing workspace secrets or create them in [Secrets Management](./secrets-management).
+4. Click **Create & Run**. Sentris creates the workflow and redirects you to its launch setup.
+5. Review the runtime inputs and launch the run. Open the Builder afterward when you want to customize the generated workflow.
 
 > **Note:** You need workspace admin permissions to use templates.
 
@@ -123,11 +123,10 @@ This syncs the disk seed templates into the active local instance, deactivates e
 
 ## Template Types
 
-| Type           | Description                                                                                          |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| **Official**   | Created and maintained by the Sentris team. Synced/seeded into the Official tab.                     |
-| **Community**  | Contributed via PR to `community/template/`. Listed in the Community tab after merge to `main`.      |
-| **Enterprise** | Organization-specific templates. Private to your organization.                                       |
+| Type          | Description                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| **Official**  | Created and maintained by the Sentris team. Synced/seeded into the Official tab.                |
+| **Community** | Contributed via PR to `community/template/`. Listed in the Community tab after merge to `main`. |
 
 ## Reordering Cards
 
@@ -139,10 +138,10 @@ When no filters are active, you can drag and drop template cards to reorder them
 
 Click **Sync** in the toolbar to pull the latest templates from GitHub. If templates still do not appear, verify that the backend `GITHUB_TEMPLATE_REPO` environment variable points to the correct repository.
 
-### "Use Template" button is disabled
+### "Configure & Run" is disabled
 
 You need workspace admin permissions. Contact your organization administrator.
 
-### Required secrets are missing after creating a workflow
+### A template needs setup before it can run
 
-Open the [Secrets Manager](/secrets) and create the missing secrets. The template's detail modal lists all required secrets with their expected names and types.
+Open the template details to check whether it needs secrets or local tooling. Create or map requested secrets in [Secrets Manager](/guides/secrets-management), then complete any indicated tooling setup before running the workflow.

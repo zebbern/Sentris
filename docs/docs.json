@@ -61,6 +61,8 @@
           {
             "group": "Guides",
             "pages": [
+              "guides/operator",
+              "guides/agent-skills",
               "guides/template-library",
               "guides/secrets-management",
               "aws-credentials",
@@ -101,7 +103,7 @@
     ],
     "primary": {
       "type": "button",
-      "label": "Dashboard",
+      "label": "GitHub",
       "href": "https://github.com/zebbern/Sentris"
     }
   },

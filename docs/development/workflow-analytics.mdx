@@ -225,7 +225,10 @@ VITE_OPENSEARCH_DASHBOARDS_URL=http://localhost/analytics
 The infrastructure stack includes OpenSearch and OpenSearch Dashboards:
 
 ```bash
-docker compose -f docker/docker-compose.infra.yml up -d opensearch opensearch-dashboards
+docker compose -p sentris \
+  -f docker/docker-compose.infra.yml \
+  -f docker/docker-compose.dev-ports.yml \
+  up -d opensearch opensearch-dashboards
 ```
 
 ### Index Pattern

@@ -1,42 +1,38 @@
 ---
-title: "Introduction"
-description: "Open source, no-code security automation platform for security teams"
+title: 'Introduction'
+description: 'Open-source security workflow orchestration with visual automation, durable agents, and recorded evidence'
 ---
 
-**Sentris Flow** is the open source, no-code security automation platform for security teams. Design reusable security workflows, see every run unfold live, and keep humans in the loop with opinionated guardrails.
-
-<Frame>
-  <img src="/media/workflow-sample.png" alt="Workflow Builder" />
-</Frame>
+**Sentris Flow** is an open-source security workflow orchestration platform. Build reusable automation visually, run established security tools in isolated environments, inspect recorded evidence, and use durable AI agents without giving up a local self-hosted path.
 
 ## Why Sentris Flow?
 
-- **No code required** – Build powerful security workflows by connecting components visually. No scripting, no glue code, no maintenance headaches.
+- **Visual first, code when useful** – Start from templates or connect typed components visually, while retaining scripting and custom-component escape hatches for advanced workflows.
 - **Built for security teams** – Pre-built components for subdomain discovery, vulnerability scanning, secret detection, and more. Focus on security, not infrastructure.
-- **Workflows that don't fail silently** – Automatic retries, resumable executions, and real-time log streaming, giving visibility into every step. Know exactly what's happening and why.
+- **Workflows that do not fail silently** – Temporal-backed retries, resumable execution, recorded traces, and live status make failures visible.
 - **Self-hosted and open source** – Your data stays on your infrastructure. Run it on a laptop or scale to production with the same codebase.
-- **Secure by default** – Encrypted secrets, isolated container execution, and team-based access controls built in from day one.
+- **Capability-aware controls** – Encrypted secrets, organization-scoped access, isolated tool execution, and explicit trusted-local options protect useful automation without disabling it.
 
 ## Product Tour
 
-<CardGroup cols={2}>
-  <Card title="Workflow Builder" icon="diagram-project">
-    Visual drag-and-drop editor for building security workflows
-    <Frame>
-      <img src="/media/workflow-sample.png" alt="Workflow Builder" />
-    </Frame>
+<CardGroup cols={3}>
+  <Card title="Operator" icon="robot" href="/guides/operator">
+    Inspect, run, build, and improve workflows through durable, auditable AI turns
   </Card>
-  <Card title="Live Execution" icon="play">
-    Watch workflow execution unfold in real-time with streaming logs
-    <Frame>
-      <img src="/media/workflow-execution.png" alt="Execution Timeline" />
-    </Frame>
+  <Card title="Workflow Builder" icon="diagram-project" href="/user-guide#workflows">
+    Create typed workflow graphs from templates, Operator drafts, or the visual editor
   </Card>
-  <Card title="Secrets Management" icon="key">
-    Secure storage for API keys and credentials
+  <Card title="Live Execution" icon="play" href="/workflows/execution-status">
+    Follow node progress, logs, Agent activity, findings, and artifacts as a run executes
   </Card>
-  <Card title="Connections" icon="plug">
-    Integrate with external services and APIs
+  <Card title="Findings" icon="shield-halved" href="/user-guide#findings-dashboard">
+    Search canonical security observations and manage triage, assignments, tickets, and history
+  </Card>
+  <Card title="MCP Library" icon="plug" href="/mcp-library">
+    Save servers and browse validated tools, resources, templates, and prompts
+  </Card>
+  <Card title="Secrets Management" icon="key" href="/guides/secrets-management">
+    Store provider keys and integration credentials outside workflow graphs
   </Card>
 </CardGroup>
 
@@ -59,12 +55,12 @@ description: "Open source, no-code security automation platform for security tea
 
 ## Technology Stack
 
-| Layer | Technologies |
-|-------|-------------|
-| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS, Radix UI, ReactFlow, xterm.js |
-| **Backend** | NestJS, TypeScript, Bun runtime, PostgreSQL, Drizzle ORM, Clerk Auth |
-| **Worker** | Node.js, TypeScript, Temporal.io, Docker containers |
-| **Infrastructure** | PostgreSQL, Temporal, MinIO, Redis, Loki, Redpanda (Kafka) |
+| Layer              | Technologies                                                            |
+| ------------------ | ----------------------------------------------------------------------- |
+| **Frontend**       | React 19, TypeScript, Vite, Tailwind CSS, Radix UI, ReactFlow, xterm.js |
+| **Backend**        | NestJS, TypeScript, Bun runtime, PostgreSQL, Drizzle ORM, Clerk Auth    |
+| **Worker**         | Node.js, TypeScript, Temporal.io, Docker containers                     |
+| **Infrastructure** | PostgreSQL, Temporal, MinIO, Redis, Loki, Redpanda (Kafka)              |
 
 ## Need Help?
 

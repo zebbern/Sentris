@@ -4,13 +4,13 @@ Step-by-step guide for starting the Sentris Flow development environment. Writte
 
 ## Prerequisites
 
-| Tool               | Version                  | Required     | Install                                                     |
-| ------------------ | ------------------------ | ------------ | ----------------------------------------------------------- |
-| **Docker Desktop** | Latest (with Compose v2) | Yes          | [docker.com](https://www.docker.com/)                       |
-| **Bun**            | 1.3.14+                  | Yes          | [bun.sh](https://bun.sh/)                                   |
-| **PM2**            | 6.x                      | Bundled for `bun run dev`; global optional | Installed as a repo devDependency. Use `bun run pm2 -- ...` for manual PM2 commands. |
-| **just**           | Latest                   | Optional     | [github.com/casey/just](https://github.com/casey/just)      |
-| **Git Bash / WSL** | —                        | Windows only | Required for `just` recipes; not required for `bun run dev` / `bun run dev:stop` |
+| Tool               | Version                  | Required                                       | Install                                                                                                               |
+| ------------------ | ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Docker Desktop** | Latest (with Compose v2) | Yes                                            | [docker.com](https://www.docker.com/)                                                                                 |
+| **Bun**            | 1.3.14+                  | Yes                                            | [bun.sh](https://bun.sh/)                                                                                             |
+| **PM2**            | 6.x                      | Bundled for Bun; global required by `just dev` | Install globally only for the current `just` recipes. `bun run dev` and `bun run pm2 -- ...` use the repo dependency. |
+| **just**           | Latest                   | Optional                                       | [github.com/casey/just](https://github.com/casey/just)                                                                |
+| **Git Bash / WSL** | —                        | Windows only                                   | Required for `just` recipes; not required for `bun run dev` / `bun run dev:stop`                                      |
 
 > **Windows note:** The `just` command and several specialized `bun` scripts use bash. Native PowerShell can use the cross-platform `bun run dev` and `bun run dev:stop` scripts.
 
@@ -19,7 +19,7 @@ Step-by-step guide for starting the Sentris Flow development environment. Writte
 The development environment has two layers: Docker infrastructure and application processes.
 
 ```
-Docker Compose (infrastructure — project name: sentris)
+Docker Compose (infrastructure — project `sentris` with Bun; currently directory-derived with `just`)
 ├── sentris-postgres          127.0.0.1:5433 → 5432   Postgres 16 database
 ├── sentris-temporal          127.0.0.1:7233           Temporal workflow engine
 ├── sentris-temporal-ui       127.0.0.1:8081 → 8080   Temporal dashboard
@@ -36,14 +36,14 @@ Docker Compose (infrastructure — project name: sentris)
 Application (PM2-managed processes on the host)
 ├── sentris-frontend-0        localhost:5173            React + Vite dev server
 ├── sentris-backend-0         localhost:3211            NestJS API
-└── sentris-worker-0          (no HTTP port)            Temporal worker
+└── sentris-worker-0          localhost:18000           Temporal worker health (instance 0)
 ```
 
 > All Docker ports except nginx (port 80) bind to `127.0.0.1` only — they are not accessible from external networks.
 
 ## Quick Start
 
-### Method 1: Using `just` (recommended — Linux / macOS / WSL)
+### Method 1: Using `just` (Linux / macOS / WSL; global PM2 required)
 
 ```bash
 cd workproject
@@ -54,15 +54,19 @@ just dev      # Start Docker infra + PM2 app processes
 Verify:
 
 ```bash
-just dev status   # PM2 + Docker + runtime health status
+just dev status   # PM2 + Docker status (use bun run dev status for runtime probes)
 just dev logs     # Tail application logs
 ```
 
 Stop:
 
 ```bash
-just dev stop     # Stop PM2 apps + Docker infra
+just dev stop     # Stop selected PM2 apps; instance 0 also stops Docker infra
 ```
+
+Use `just` consistently for the full lifecycle. Its current Compose project
+selection differs from the Bun wrapper, so starting with one and stopping or
+checking with the other can address a different Compose project.
 
 ### Method 2: Using bun scripts (cross-platform)
 
@@ -196,8 +200,8 @@ bun run pm2 -- status
 # Frontend responds
 curl -sf http://localhost:5173 > /dev/null && echo "Frontend OK" || echo "Frontend DOWN"
 
-# Backend API responds
-curl -sf http://localhost:3211/api > /dev/null && echo "Backend OK" || echo "Backend DOWN"
+# Backend liveness responds
+curl -sf http://localhost:3211/health > /dev/null && echo "Backend OK" || echo "Backend DOWN"
 
 # Nginx (serves app with auth)
 curl -sf http://localhost > /dev/null && echo "Nginx OK" || echo "Nginx DOWN"
@@ -210,7 +214,7 @@ curl -sf http://localhost > /dev/null && echo "Nginx OK" || echo "Nginx DOWN"
 Invoke-WebRequest -Uri http://localhost:5173 -UseBasicParsing -ErrorAction SilentlyContinue | Select-Object StatusCode
 
 # Backend
-Invoke-WebRequest -Uri http://localhost:3211/api -UseBasicParsing -ErrorAction SilentlyContinue | Select-Object StatusCode
+Invoke-WebRequest -Uri http://localhost:3211/health -UseBasicParsing -ErrorAction SilentlyContinue | Select-Object StatusCode
 
 # Nginx
 Invoke-WebRequest -Uri http://localhost -UseBasicParsing -MaximumRedirection 0 -ErrorAction SilentlyContinue | Select-Object StatusCode
@@ -233,27 +237,27 @@ Three `.env` files control the application. Each has a `.env.example` template.
 
 Key variables:
 
-| Variable                  | Default                                               | Purpose                            |
-| ------------------------- | ----------------------------------------------------- | ---------------------------------- |
+| Variable                  | Default                                                          | Purpose                            |
+| ------------------------- | ---------------------------------------------------------------- | ---------------------------------- |
 | `DATABASE_URL`            | `postgresql://sentris:sentris@localhost:5433/sentris_instance_0` | Postgres connection                |
-| `PORT`                    | `3211`                                                | Backend HTTP port                  |
-| `TEMPORAL_ADDRESS`        | `localhost:7233`                                      | Temporal gRPC endpoint             |
-| `AUTH_PROVIDER`           | `local`                                               | Auth mode (`local` or `clerk`)     |
-| `SECRET_STORE_MASTER_KEY` | `CHANGE_ME_32_CHAR_SECRET_KEY!!!!`                    | 32-char encryption key             |
-| `OPENSEARCH_URL`          | (empty)                                               | OpenSearch endpoint (optional)     |
-| `REDIS_URL`               | (empty)                                               | Redis for rate limiting (optional) |
+| `PORT`                    | `3211`                                                           | Backend HTTP port                  |
+| `TEMPORAL_ADDRESS`        | `localhost:7233`                                                 | Temporal gRPC endpoint             |
+| `AUTH_PROVIDER`           | `local`                                                          | Auth mode (`local` or `clerk`)     |
+| `SECRET_STORE_MASTER_KEY` | `CHANGE_ME_32_CHAR_SECRET_KEY!!!!`                               | 32-char encryption key             |
+| `OPENSEARCH_URL`          | (empty)                                                          | OpenSearch endpoint (optional)     |
+| `REDIS_URL`               | (empty)                                                          | Redis for rate limiting (optional) |
 
 ### `worker/.env`
 
 Key variables:
 
-| Variable                  | Default                                               | Purpose                       |
-| ------------------------- | ----------------------------------------------------- | ----------------------------- |
+| Variable                  | Default                                                          | Purpose                       |
+| ------------------------- | ---------------------------------------------------------------- | ----------------------------- |
 | `DATABASE_URL`            | `postgresql://sentris:sentris@localhost:5433/sentris_instance_0` | Postgres connection           |
-| `TEMPORAL_ADDRESS`        | `localhost:7233`                                      | Temporal gRPC endpoint        |
-| `MINIO_ENDPOINT`          | `localhost`                                           | MinIO host                    |
-| `SECRET_STORE_MASTER_KEY` | `CHANGE_ME_32_CHAR_SECRET_KEY!!!!`                    | Must match backend            |
-| `OPENSEARCH_URL`          | `http://localhost:9200`                               | OpenSearch for analytics sink |
+| `TEMPORAL_ADDRESS`        | `localhost:7233`                                                 | Temporal gRPC endpoint        |
+| `MINIO_ENDPOINT`          | `localhost`                                                      | MinIO host                    |
+| `SECRET_STORE_MASTER_KEY` | `CHANGE_ME_32_CHAR_SECRET_KEY!!!!`                               | Must match backend            |
+| `OPENSEARCH_URL`          | `http://localhost:9200`                                          | OpenSearch for analytics sink |
 
 ### `frontend/.env`
 
@@ -269,9 +273,10 @@ Key variables:
 
 ### Nginx shows unhealthy
 
-**Cause:** Nginx health check depends on the backend API (`/health` endpoint). If the backend is not running yet, nginx reports unhealthy.
+**Cause:** Nginx's own `/health` endpoint is process-only. A `502` from an
+application route means its backend or frontend upstream is not responding.
 
-**Fix:** Start the backend process. Nginx will recover automatically on the next health check cycle (30s).
+**Fix:** Check the affected PM2 process and its logs, then restart that process.
 
 ### Postgres init script fails (CRLF on Windows)
 
@@ -412,8 +417,8 @@ Expected: All three processes show `online`.
 **Step 5: Verify health**
 
 ```bash
-# Wait up to 30 seconds for backend to respond
-curl -sf http://localhost:3211/api
+# Wait up to 30 seconds for backend liveness
+curl -sf http://localhost:3211/health
 
 # Wait up to 30 seconds for frontend to respond
 curl -sf http://localhost:5173
@@ -422,7 +427,7 @@ curl -sf http://localhost:5173
 On Windows PowerShell (if not using bash):
 
 ```powershell
-Invoke-WebRequest -Uri http://localhost:3211/api -UseBasicParsing -ErrorAction SilentlyContinue
+Invoke-WebRequest -Uri http://localhost:3211/health -UseBasicParsing -ErrorAction SilentlyContinue
 Invoke-WebRequest -Uri http://localhost:5173 -UseBasicParsing -ErrorAction SilentlyContinue
 ```
 

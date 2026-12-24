@@ -1,13 +1,13 @@
 ---
-title: "Quickstart"
-description: "Get Sentris Flow running in 5 minutes"
+title: 'Quickstart'
+description: 'Get Sentris Flow running in 5 minutes'
 ---
 
 ## Prerequisites
 
 - Docker Desktop (≥8 GB RAM)
 - [Bun](https://bun.sh) runtime
-- [just](https://github.com/casey/just) command runner (recommended but optional — `bun run` alternatives are available)
+- [just](https://github.com/casey/just) command runner (optional)
 
 ## Quick Setup
 
@@ -16,7 +16,7 @@ description: "Get Sentris Flow running in 5 minutes"
     ```bash
     git clone https://github.com/zebbern/Sentris.git
     cd Sentris
-    just init
+    bun run setup
     ```
     
     This automatically installs dependencies and creates environment files.
@@ -24,29 +24,31 @@ description: "Get Sentris Flow running in 5 minutes"
   
   <Step title="Start development environment">
     ```bash
-    just dev
+    bun run dev
     ```
     
-    This starts all infrastructure (Postgres, Temporal, MinIO, Loki), runs migrations, and launches the full stack with hot-reload.
+    This starts the shared infrastructure, runs migrations, and launches the active frontend, backend, and worker with hot-reload.
   </Step>
-  
+
   <Step title="Open Sentris Flow">
-    Navigate to [http://localhost](http://localhost) and sign in or create an account.
+    Navigate to [http://localhost:5173](http://localhost:5173) for the default development instance. The nginx auth gate is also available at [http://localhost](http://localhost).
   </Step>
 </Steps>
 
 ## Access Points
 
-All services are accessible through nginx on port 80:
+The default instance uses these endpoints:
 
-| Service | URL |
-|---------|-----|
-| Frontend | http://localhost/ |
-| Backend API | http://localhost/api/ |
-| Temporal UI | http://localhost:8081 |
+| Service         | URL                           |
+| --------------- | ----------------------------- |
+| Frontend        | http://localhost:5173/        |
+| Backend API     | http://localhost:3211/api/v1/ |
+| Nginx auth gate | http://localhost/             |
+| Temporal UI     | http://localhost:8081         |
 
 <Note>
-  Individual service ports are available for debugging (frontend: 5173, backend: 3211) but should not be used in normal development.
+  Instance N adds `N*100` to the frontend and backend ports. Check the active instance with `bun run
+  instance show`; nginx remains the shared auth-gated entry point.
 </Note>
 
 ## Your First Workflow
@@ -56,11 +58,17 @@ All services are accessible through nginx on port 80:
     Click **New Workflow** in the dashboard. Name it "Subdomain Discovery".
   </Step>
 
-  <Step title="Add components">
-    - Drag **Manual Trigger** to the canvas
-    - Drag **Subfinder** component to the canvas
-    - Connect the trigger output to the Subfinder input
-  </Step>
+<Step title="Add components">
+  <ol>
+    <li>
+      Configure the <strong>Entry Point</strong> with a text runtime input for the target domain.
+    </li>
+    <li>
+      Drag the <strong>Subfinder</strong> component to the canvas.
+    </li>
+    <li>Connect the Entry Point output to the Subfinder input.</li>
+  </ol>
+</Step>
 
   <Step title="Run the workflow">
     Click **Save**, then **Run**. Watch the execution unfold in real-time with streaming logs and terminal output.
@@ -71,16 +79,18 @@ All services are accessible through nginx on port 80:
 
 ```bash
 # View logs
-just dev logs
+bun run dev logs
 
 # Check status
-just dev status
+bun run dev status
 
-# Stop everything
-just dev stop
+# Stop the selected instance (instance 0 also stops shared Docker infra)
+bun run dev stop
 
 # Restart
-just dev stop && just dev
+# Instance 0 also restarts shared Docker infra
+bun run dev stop
+bun run dev
 ```
 
 ## Next Steps

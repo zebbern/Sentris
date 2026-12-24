@@ -1,6 +1,6 @@
 ---
-title: "Streaming Pipelines"
-description: "Real-time delivery of terminal output, logs, and trace events"
+title: 'Streaming Pipelines'
+description: 'Real-time delivery of terminal output, logs, and trace events'
 ---
 
 # Streaming Pipelines
@@ -8,6 +8,7 @@ description: "Real-time delivery of terminal output, logs, and trace events"
 Sentris Flow handles three distinct types of real-time data, each optimized for its specific use case.
 
 ## 1. Terminal Streaming (Redis Streams)
+
 **Purpose:** Delivers raw PTY (pseudo-terminal) output from Docker containers to the frontend with sub-50ms latency.
 
 - **Storage:** Redis Streams (`XADD`, `XRANGE`).
@@ -16,16 +17,25 @@ Sentris Flow handles three distinct types of real-time data, each optimized for 
 - **Frontend:** [xterm.js](https://xtermjs.org/) renders the ANSI escape sequences in real-time.
 - **Why Redis?** Extreme low-latency and built-in "cursor" support (stream IDs) allow the frontend to catch up if disconnected.
 
-## 2. Event Streaming (Postgres LISTEN/NOTIFY + SSE)
+## 2. Trace and Status Streaming (Kafka + Postgres + SSE)
+
 **Purpose:** Updates the visual workflow timeline and node statuses (Pending → Running → Completed).
 
-- **Storage:** PostgreSQL.
-- **Trigger:** `LISTEN/NOTIFY` (via Postgres triggers on `trace_events`).
+- **Ingestion:** Worker trace producers publish to the instance-scoped Kafka
+  event topic. The backend consumer validates and idempotently projects each
+  event into PostgreSQL.
+- **Storage:** PostgreSQL is the durable trace projection.
+- **Wake-up:** After a successful projection, the backend explicitly calls
+  `pg_notify` for run-scoped `LISTEN/NOTIFY` subscribers. Database triggers do
+  not own trace delivery.
 - **Events:** `STARTED`, `PROGRESS`, `COMPLETED`, `FAILED`, `AWAITING_INPUT`.
-- **Transport:** Server-Sent Events (SSE).
-- **Why Postgres?** Simplifies the stack by using the primary database for both persistence and real-time signaling for essential workflow events.
+- **Transport:** Server-Sent Events (SSE). The controller reads persisted trace
+  events by cursor after a notification and retains polling as a fallback.
+- **Status:** Run status is fetched separately from the run/Temporal state and
+  emitted on the same SSE response; it is not a trace-table trigger.
 
 ## 3. Log Streaming (Kafka + Loki + SSE)
+
 **Purpose:** Providing searchable, structured logs from both the platform components and the tools.
 
 - **Ingestion:** Kafka (as a reliable buffer).
@@ -46,11 +56,17 @@ graph TD
     end
 
     subgraph "Backend (Consumer/Proxy)"
-        K -->|Ingest| DB[(PostgreSQL)]
+        K -->|Validated, idempotent ingest| DB[(PostgreSQL)]
         L -->|Ingest| LO[Loki]
-        DB -->|LISTEN/NOTIFY| S[SSE Controller]
+        DB -->|Explicit pg_notify + cursor reads| S[SSE Controller]
         R -->|Poll| S
         LO -->|Poll| S
-        S -->|Unified SSE Stream| F[Frontend]
+        T[Run / Temporal status] -->|Poll| S
+        S -->|Run SSE response| F[Frontend]
     end
 ```
+
+Even when trace notifications are available, the run SSE controller keeps a
+lightweight polling loop so terminal chunks, logs, and status changes continue
+to flush. Operator session/activity streams and Agent trace streams are separate
+cursor-safe projections; run data is not multiplexed into the Operator stream.

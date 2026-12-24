@@ -67,6 +67,35 @@ Sentris Flow is an open-source, no-code security workflow orchestration platform
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
+### Durable Operator and Agent execution
+
+The in-app Operator and workflow-graph AI Agents use Temporal as the execution
+owner rather than running model/tool loops inside backend requests or one
+retryable activity:
+
+- Each Operator user turn starts an idempotently named `operatorTurnWorkflow`.
+  Model steps, typed Sentris actions, approval waits, and MCP operations cross
+  separate durable activity or Workflow Update boundaries. PostgreSQL stores
+  the session, action ledger, decisions, and projected results; the selected
+  session reaches the browser through its own versioned SSE projection.
+- A workflow run remains a separate Temporal Workflow. Run cards follow the
+  existing run SSE pipeline for status, trace, terminal, and log updates rather
+  than copying run state into the Operator stream.
+- A `core.ai.agent` graph node prepares sanitized input and immutable authority
+  in an activity, then executes the model/MCP loop as a patch-gated Temporal
+  child Workflow. Provider-native messages, tool results, and checkpoints live
+  behind organization-scoped object-storage references instead of expanding
+  the parent Workflow history.
+- A completed graph Agent can receive a follow-up through a new coordinator and
+  durable child linked to the same public conversation. It does not reopen the
+  completed graph node or Signal a closed child. Long-running Agent children
+  may Continue-As-New from compact checkpoint references; bounded Operator
+  turns and finite run schedulers do not roll over.
+
+Operator and graph-Agent model operations dispatch MCP tools, resources,
+resource templates, and prompts through the same immutable capability snapshot
+and canonical worker-owned runtime boundary described below.
+
 ---
 
 ## Technology Stack
@@ -95,20 +124,18 @@ To keep this guide concise, complicated subsystems are documented in their own d
 
 Components are the building blocks of workflows:
 
-| Category          | Description                                             | Examples                                                                                               |
-| ----------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **security**      | Security scanning and enumeration tools (23 components) | Subfinder, DNSX, Nuclei, Naabu, HTTPx, TruffleHog, Trivy, Semgrep, Katana, AbuseIPDB, VirusTotal, YARA |
-| **ai**            | AI/ML and agent components                              | LLM Generate, AI Agent, OpenCode Agent, MCP Providers                                                  |
-| **core**          | Utility and data processing                             | HTTP Request, File Loader, Logic Script, Text Splitter                                                 |
-| **mcp**           | Model Context Protocol servers                          | MCP Library, AWS MCP Group                                                                             |
-| **it_ops**        | IT operations and user management                       | Atlassian Offboarding, Google Workspace License Unassign, Okta User Offboard                           |
-| **notification**  | Alerts and messaging                                    | Slack, Discord (text, embeds, file attachments), Jira                                                  |
-| **manual_action** | Human-in-the-loop                                       | Approvals, Forms, Selection                                                                            |
-| **github**        | GitHub integrations                                     | Connection Provider, Remove Org Membership                                                             |
-| **input**         | Data sources, triggers, and credential access           | Manual Trigger, Text Block, Secret Loader                                                              |
-| **transform**     | Data processing and text manipulation                   | Deduplicator, Workflow Call, Logic Script                                                              |
-| **output**        | Data export and storage destinations                    | Artifact Writer, Destination S3, File Writer                                                           |
-| **process**       | Routing and workflow orchestration                      | Conditional Router                                                                                     |
+| Category          | Description                                   | Examples                                                                                               |
+| ----------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **security**      | Security scanning and enumeration tools       | Subfinder, DNSX, Nuclei, Naabu, HTTPx, TruffleHog, Trivy, Semgrep, Katana, AbuseIPDB, VirusTotal, YARA |
+| **ai**            | AI/ML and agent components                    | AI Generate Text, AI SDK Agent, OpenCode Agent, model providers                                        |
+| **mcp**           | Model Context Protocol servers                | Custom MCPs                                                                                            |
+| **it_ops**        | IT operations and user management             | Atlassian Offboarding, Google Workspace License Unassign, Okta User Offboard                           |
+| **notification**  | Alerts and messaging                          | Slack, Discord (text, embeds, file attachments), Jira                                                  |
+| **manual_action** | Human-in-the-loop                             | Approvals, Forms, Selection                                                                            |
+| **input**         | Data sources, triggers, and credential access | Entry Point, Text, Secret Loader                                                                       |
+| **transform**     | Data processing and text manipulation         | HTTP Request, Text Splitter, Deduplicator, Call Workflow, Script / Logic, For Each                     |
+| **output**        | Data export and storage destinations          | Artifact Writer, Artifact Destination, S3 Destination, File Writer                                     |
+| **process**       | Routing and workflow orchestration            | Conditional Router                                                                                     |
 
 ---
 
@@ -298,18 +325,23 @@ in-flight; only a later explicit operator action can convert a stale child to
 
 ## Vulnerability Lifecycle Management
 
-The VLM subsystem manages mutable triage state for security findings while keeping the immutable finding data in OpenSearch.
+The VLM subsystem manages mutable triage state for security findings while
+keeping immutable security observations in OpenSearch's searchable finding
+store.
 
 ### Hybrid Data Strategy
 
 Findings are stored in two systems, each owning a different concern:
 
-| System         | Data Owned                                                        | Characteristics                         |
-| -------------- | ----------------------------------------------------------------- | --------------------------------------- |
-| **OpenSearch** | Immutable finding data (severity, source, raw output, metadata)   | Fast full-text search, aggregations     |
-| **PostgreSQL** | Mutable triage state (status, assignee, severity override, notes) | ACID transactions, relational integrity |
+| System         | Data Owned                                                           | Characteristics                                |
+| -------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
+| **OpenSearch** | Immutable observation documents plus projected triage fields         | Full-text and aggregation store for findings   |
+| **PostgreSQL** | Authoritative triage state, audit history, and projection watermarks | ACID transactions and durable lifecycle writes |
 
-This split avoids reindexing OpenSearch on every triage change and keeps write-heavy lifecycle operations in PostgreSQL.
+Each committed triage change is projected into its matching OpenSearch finding.
+Projection events can be replayed to repair triage fields on existing documents,
+but PostgreSQL does not retain the observation body and therefore cannot recreate
+a missing OpenSearch finding. Back up both stores according to their ownership.
 
 ### Versioned observation and read projection
 
@@ -481,17 +513,21 @@ scope-filtered findings, and rescan.
 
 ## Health Checks
 
-| Service     | Endpoint                       | Type      | Indicators                                                                                                   |
-| ----------- | ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------ |
-| **Backend** | `GET /health`                  | Liveness  | —                                                                                                            |
-| **Backend** | `GET /health/ready`            | Readiness | Postgres, Redis, Temporal, enabled Kafka ingest consumers                                                    |
-| **Worker**  | `GET :9100+N*100/health`       | Liveness  | Process                                                                                                      |
-| **Worker**  | `GET :9100+N*100/health/ready` | Readiness | Worker acceptance, maintenance, required telemetry, Temporal, Docker, Postgres, MinIO, Kafka, Redis, backend |
+| Service                           | Endpoint                       | Type      | Indicators                                                                                                                |
+| --------------------------------- | ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Backend**                       | `GET /health`                  | Liveness  | —                                                                                                                         |
+| **Backend**                       | `GET /health/ready`            | Readiness | Postgres, Redis, Temporal, enabled Kafka ingest consumers                                                                 |
+| **Worker (local PM2)**            | `GET :18000+N*10/health`       | Liveness  | Process                                                                                                                   |
+| **Worker (local PM2)**            | `GET :18000+N*10/health/ready` | Readiness | Worker acceptance, maintenance, required telemetry, Temporal, Docker, Postgres, MinIO, Kafka, Redis, backend, MCP runtime |
+| **Worker (production container)** | `GET :9100/health`             | Liveness  | Process                                                                                                                   |
+| **Worker (production container)** | `GET :9100/health/ready`       | Readiness | Worker acceptance, maintenance, required telemetry, Temporal, Docker, Postgres, MinIO, Kafka, Redis, backend, MCP runtime |
 
 The backend uses [Terminus](https://docs.nestjs.com/recipes/terminus) for health
-checks. The worker exposes a lightweight HTTP server on port `9100 + N*100`
-(where N is the instance number). Production Compose checks worker readiness,
-not process-only liveness.
+checks. Local worker instances use a dedicated port block: health is
+`18000 + N*10`, the Docker MCP proxy is offset `+1`, and the worker-owned MCP
+runtime is offset `+2`. Production Compose uses fixed internal ports `9100`,
+`9101`, and `9301` respectively and checks worker readiness, not process-only
+liveness.
 
 ---
 
@@ -516,9 +552,12 @@ coordinator and durable child from server-owned state refs. The new turn refresh
 the source run's immutable graph and leaves the completed node lifecycle unchanged.
 
 Studio remains on its v1 sessionful controller, `mcp_affinity` routing, and Redis session
-registry while its facade migration is pending. The gateway's outbound proxy remains an
-explicit v1 client pool scoped by run and endpoint until the worker runtime manager and
-canonical outbound client are implemented.
+registry while its facade migration is pending. The worker runtime manager and canonical
+official-v2 outbound client are implemented. The gateway's explicitly named v1 outbound
+pool remains for contract-v1 histories, contract-v2 tool-only sources that do not yet
+have runtime bindings, and the no-snapshot branch used by pre-deployment histories or
+already-issued tokens. Task 8 owns retiring those compatibility paths after their
+history, token, and data-removal conditions are satisfied.
 
 Saved-server discovery persists its latest validated complete catalog separately from
 run/turn authority snapshots. The MCP Library reads that catalog to browse tools, exact
@@ -544,21 +583,22 @@ Every inbound HTTP request receives a unique `X-Request-Id` (generated by middle
 
 ## Development URLs
 
-All application services are accessible through nginx on port 80:
+The default development instance and shared infrastructure use these URLs:
 
-| Service          | URL                         |
-| ---------------- | --------------------------- |
-| Frontend         | http://localhost/           |
-| Backend API      | http://localhost/api/       |
-| Analytics        | http://localhost/analytics/ |
-| Temporal UI      | http://localhost:8081       |
-| MinIO Console    | http://localhost:9001       |
-| Redpanda Console | http://localhost:8082       |
-| Loki             | http://localhost:3100       |
+| Service          | URL                           |
+| ---------------- | ----------------------------- |
+| Frontend         | http://localhost:5173/        |
+| Backend API      | http://localhost:3211/api/v1/ |
+| Nginx auth gate  | http://localhost/             |
+| Analytics        | http://localhost/analytics/   |
+| Temporal UI      | http://localhost:8081         |
+| MinIO Console    | http://localhost:9001         |
+| Redpanda Console | http://localhost:8082         |
+| Loki             | http://localhost:3100         |
 
 <Note>
-  Individual service ports (5173, 3211, 5601) are available for debugging but should not be used in
-  normal development. All traffic flows through nginx on port 80.
+  Instance N adds `N*100` to frontend and backend ports. Nginx remains the shared auth-gated entry
+  point.
 </Note>
 
 ---

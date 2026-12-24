@@ -1,13 +1,13 @@
 ---
-title: "Installation"
-description: "Self-host Sentris Flow on your infrastructure"
+title: 'Installation'
+description: 'Self-host Sentris Flow on your infrastructure'
 ---
 
 ## Prerequisites
 
 - Docker Desktop with ≥8 GB RAM
 - [Bun](https://bun.sh) runtime
-- [just](https://github.com/casey/just) command runner
+- [just](https://github.com/casey/just) command runner (optional; current `just dev` also requires a global PM2 installation)
 - Open ports: `80` (nginx), `5433` (PostgreSQL), `7233` (Temporal), `8081` (Temporal UI), `9000` (MinIO), `9001` (MinIO Console), `3100` (Loki), `6379` (Redis), `9092` (Redpanda/Kafka), `9200` (OpenSearch), `9644` (Redpanda Admin), `8082` (Redpanda Console), `5601` (OpenSearch Dashboards)
 
 ---
@@ -19,18 +19,16 @@ description: "Self-host Sentris Flow on your infrastructure"
 ```bash
 git clone https://github.com/zebbern/Sentris.git
 cd Sentris
-just init
+bun run setup
 ```
 
 <Note>
-  **macOS users:** If you see native module errors, run:
-  ```bash
-  export SDKROOT=$(xcrun --show-sdk-path)
-  bun install
-  ```
+  **macOS users:** If you see native module errors, set `SDKROOT` with `xcrun --show-sdk-path`
+  before running `bun install` again.
 </Note>
 
-The `just init` command automatically:
+The setup command automatically:
+
 - Installs project dependencies with Bun
 - Creates environment files from examples (`backend/.env`, `worker/.env`, `frontend/.env`)
 
@@ -48,35 +46,38 @@ nano frontend/.env
 ### 3. Start development environment
 
 ```bash
-just dev
+bun run dev
 ```
 
-The `just dev` command automatically:
+The Bun development command automatically:
+
 - Checks that environment files exist
 - Starts Docker infrastructure (Postgres, Temporal, MinIO, Redis, Redpanda, Loki, OpenSearch, nginx)
 - Waits for services to be ready
-- Runs database migrations (applies pending Drizzle schema changes automatically)
+- Runs pending checksum-verified database migrations through backend startup
 - Starts backend, worker, and frontend with hot-reload
 
 ---
 
 ## Service Endpoints
 
-In development mode, all application services are accessible through nginx on port 80:
+For the default development instance, use the direct app URLs below. Nginx remains available as the shared auth-gated entry point.
 
-| Service | URL | Notes |
-|---------|-----|-------|
-| Frontend | http://localhost/ | Workflow builder (via nginx) |
-| Backend API | http://localhost/api/ | REST API (via nginx) |
-| Analytics | http://localhost/analytics/ | OpenSearch Dashboards (via nginx) |
-| Temporal UI | http://localhost:8081 | Workflow management |
-| PostgreSQL | localhost:5433 | Database |
-| MinIO | http://localhost:9000 | Object storage |
-| MinIO Console | http://localhost:9001 | Credentials: `minioadmin/minioadmin` |
-| Loki | http://localhost:3100 | Logs |
+| Service       | URL                           | Notes                                |
+| ------------- | ----------------------------- | ------------------------------------ |
+| Frontend      | http://localhost:5173/        | Workflow builder                     |
+| Backend API   | http://localhost:3211/api/v1/ | REST API                             |
+| Nginx         | http://localhost/             | Shared reverse proxy and auth gate   |
+| Analytics     | http://localhost/analytics/   | OpenSearch Dashboards (via nginx)    |
+| Temporal UI   | http://localhost:8081         | Workflow management                  |
+| PostgreSQL    | localhost:5433                | Database                             |
+| MinIO         | http://localhost:9000         | Object storage                       |
+| MinIO Console | http://localhost:9001         | Credentials: `minioadmin/minioadmin` |
+| Loki          | http://localhost:3100         | Logs                                 |
 
 <Note>
-  Individual service ports (5173, 3211, 5601) are available for debugging but should not be used in normal development. All traffic flows through nginx on port 80.
+  Instance N adds `N*100` to frontend and backend ports. Use `bun run instance show` to confirm the
+  active instance before testing.
 </Note>
 
 ---
@@ -90,11 +91,12 @@ Sentris Flow includes an optional analytics stack powered by OpenSearch for inde
 The analytics services are included in the infrastructure docker-compose file:
 
 ```bash
-# Start infrastructure including OpenSearch
-just infra up
+# The normal development start already includes OpenSearch.
+bun run dev
 ```
 
 This will start:
+
 - **OpenSearch** on port `9200` - Search and analytics engine
 - **OpenSearch Dashboards** on port `5601` - Visualization and query UI
 
@@ -143,38 +145,46 @@ findings have been verified.
 
 1. **Analytics Sink Component**: Add the "Analytics Sink" component to your workflows to index output data
 2. **Dashboards Link**: Access OpenSearch Dashboards from the Studio sidebar
-3. **Query API**: Use the `/api/analytics/query` endpoint to query indexed data programmatically
+3. **Query API**: Use the `/api/v1/analytics/query` endpoint to query indexed data programmatically
 
 ### Analytics Service Endpoints
 
-| Service | URL | Notes |
-|---------|-----|-------|
-| OpenSearch | http://localhost:9200 | Search engine API |
+| Service               | URL                         | Notes                        |
+| --------------------- | --------------------------- | ---------------------------- |
+| OpenSearch            | http://localhost:9200       | Search engine API            |
 | OpenSearch Dashboards | http://localhost/analytics/ | Visualization UI (via nginx) |
 
 <Note>
-  The analytics stack is optional. If OpenSearch is not configured, the Analytics Sink component will gracefully skip indexing and log a warning.
+  The analytics stack is optional. If OpenSearch is not configured, the Analytics Sink component
+  will gracefully skip indexing and log a warning.
 </Note>
 
 ---
 
 ## Production Deployment
 
-For production, use the Docker-based deployment:
+For production, follow the [self-hosting guide](/self-hosting), which uses an
+explicit environment file with the all-in-one Compose topology. Do not use
+`just prod` after generating `docker/certs/root-ca.pem`: its secure branch
+applies an infrastructure-only overlay and does not define the backend,
+frontend, or worker services.
 
 ```bash
-# Start production environment with cached images
-just prod
-
-# Or build and start
-just prod build
+docker compose \
+  --env-file self-hosted.env \
+  -f docker/docker-compose.full.yml \
+  up -d --pull always --wait
 ```
 
-Production endpoints (all via nginx on port 80):
+The all-in-one production topology publishes nginx on port 80:
+
 - Frontend: http://localhost/
-- Backend API: http://localhost/api/
+- Backend API: http://localhost/api/v1/
 - Analytics: http://localhost/analytics/
-- Temporal UI: http://localhost:8081
+
+Temporal UI is internal in this topology; do not expect it on
+`http://localhost:8081` unless you deliberately add an authenticated port
+mapping or proxy route.
 
 ---
 
@@ -183,22 +193,20 @@ Production endpoints (all via nginx on port 80):
 ### Development
 
 ```bash
-just dev          # Start development environment
-just dev stop     # Stop everything
-just dev logs     # View application logs
-just dev status   # Check service status
-just dev clean    # Stop and remove all data
+bun run dev          # Start development environment
+bun run dev stop     # Stop selected instance; instance 0 also stops shared infra
+bun run dev logs     # View application logs
+bun run dev status   # Check PM2, Docker, and runtime health
+bun run dev clean    # Instance 0 also removes shared infrastructure data
 ```
 
 ### Production
 
 ```bash
-just prod          # Start with cached images
-just prod build    # Rebuild and start
-just prod stop     # Stop production
-just prod logs     # View production logs
-just prod status   # Check production status
-just prod clean    # Remove all data
+# Use the same explicit Compose file and env file for every production action.
+docker compose --env-file self-hosted.env -f docker/docker-compose.full.yml ps
+docker compose --env-file self-hosted.env -f docker/docker-compose.full.yml logs -f
+docker compose --env-file self-hosted.env -f docker/docker-compose.full.yml down
 ```
 
 ### Infrastructure
@@ -277,7 +285,10 @@ bun --cwd=frontend dev
 ### Temporal namespace missing
 
 ```bash
-docker compose -p sentris --profile setup up -d
+# Restart the selected app processes after Temporal is healthy. Backend and
+# worker startup register the selected instance namespace when needed.
+just dev stop
+just dev
 ```
 
 ### Clean rebuild
