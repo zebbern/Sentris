@@ -70,12 +70,16 @@ query requires the exact `sentris.organization_id`, so legacy names that
 collapsed case cannot leak one organization into another. Documents without
 that ownership field are not guessed; they require explicit operator review.
 
+Each reindex runs as an OpenSearch task, and the command prints the task ID and
+waits for its result. Interrupting the command does not stop a task that is
+already running; cancel it with `POST _tasks/<task-id>/_cancel`.
+
 The command then scans the stable index in bounded pages, backfills indexed
 contract classifications and normalized severity with optimistic concurrency,
 refreshes those writes, verifies the installed pipeline, template, and mapping
 again, and publishes a content- and index-UUID-bound integrity watermark.
 Existing stable observations—and any newer projected triage—are never
-overwritten. It rejects timed-out or failed reindex responses, classification
+overwritten. It rejects timed-out, canceled, or failed reindexes, classification
 write failures, invariant drift, and incomplete scans, and never deletes source
 indexes. Retain them until counts, schema coverage, and representative findings
 have been verified, then remove exact, reviewed indexes through your normal

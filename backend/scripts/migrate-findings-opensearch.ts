@@ -1,4 +1,6 @@
 /* eslint-disable no-console -- This operator-facing CLI reports its dry-run/apply plan and failures. */
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { config } from 'dotenv';
 
 import {
@@ -21,6 +23,17 @@ import {
 import { createOpenSearchClient } from '@sentris/shared/opensearch-client';
 
 config();
+
+const REINDEX_POLL_INITIAL_DELAY_MS = 100;
+const REINDEX_POLL_MAX_DELAY_MS = 5_000;
+
+interface ReindexResult {
+  timed_out?: boolean;
+  canceled?: string;
+  failures?: unknown[];
+  created?: number;
+  updated?: number;
+}
 
 interface FindingsMigrationClient {
   ingest: {
@@ -63,21 +76,63 @@ interface FindingsMigrationClient {
     }>;
     refresh(input: Record<string, unknown>): Promise<unknown>;
   };
-  reindex(input: Record<string, unknown>): Promise<{
-    body: {
-      timed_out?: boolean;
-      failures?: unknown[];
-      total?: number;
-      created?: number;
-      updated?: number;
-    };
-  }>;
+  reindex(
+    input: Record<string, unknown>,
+    options: { maxRetries: number },
+  ): Promise<{ body: { task?: string } }>;
+  tasks: {
+    get(input: { task_id: string }): Promise<{
+      body: {
+        completed: boolean;
+        response?: ReindexResult;
+        error?: { type?: string; reason?: string | null };
+      };
+    }>;
+  };
 }
 
 export interface FindingsMigrationResult {
   applied: boolean;
   plan: FindingsReindexPlan;
   migratedDocuments: number;
+}
+
+/**
+ * Run one reindex as an OpenSearch task and return its stored result.
+ *
+ * A synchronous reindex sends no response headers until it finishes, so the
+ * client would time out on a long one and start it again while it still runs.
+ */
+async function runReindexTask(
+  client: FindingsMigrationClient,
+  sourceIndex: string,
+  body: Record<string, unknown>,
+): Promise<ReindexResult> {
+  const started = await client.reindex(
+    { wait_for_completion: false, refresh: true, body },
+    // A retry after a lost response would start a second copy.
+    { maxRetries: 0 },
+  );
+  const taskId = started.body.task;
+  if (!taskId) {
+    throw new Error(`OpenSearch did not return a reindex task identifier for ${sourceIndex}`);
+  }
+  console.log(`[findings-migration] reindexing source=${sourceIndex} task=${taskId}`);
+
+  let delayMs = REINDEX_POLL_INITIAL_DELAY_MS;
+  while (true) {
+    const { body: task } = await client.tasks.get({ task_id: taskId });
+    if (task.completed) {
+      if (task.error || !task.response) {
+        throw new Error(
+          `Reindex task ${taskId} failed for ${sourceIndex}: ${task.error?.type ?? 'no result stored'}: ${task.error?.reason ?? 'unknown reason'}`,
+        );
+      }
+      return task.response;
+    }
+    await sleep(delayMs);
+    delayMs = Math.min(delayMs * 2, REINDEX_POLL_MAX_DELAY_MS);
+  }
 }
 
 export async function migrateFindingsIndices(
@@ -122,31 +177,27 @@ export async function migrateFindingsIndices(
 
   let migratedDocuments = 0;
   for (const sourceIndex of plan.sourceIndices) {
-    const response = await client.reindex({
-      wait_for_completion: true,
-      refresh: true,
+    const result = await runReindexTask(client, sourceIndex, {
       conflicts: 'proceed',
-      body: {
-        source: {
-          index: sourceIndex,
-          query: {
-            bool: {
-              filter: [{ term: { 'sentris.organization_id': organizationId } }],
-            },
+      source: {
+        index: sourceIndex,
+        query: {
+          bool: {
+            filter: [{ term: { 'sentris.organization_id': organizationId } }],
           },
         },
-        // Preserve any observation already created in the stable index,
-        // including newer triage projected after the legacy source was written.
-        dest: { index: plan.targetIndex, op_type: 'create' },
       },
+      // Preserve any observation already created in the stable index,
+      // including newer triage projected after the legacy source was written.
+      dest: { index: plan.targetIndex, op_type: 'create' },
     });
-    const failures = response.body.failures ?? [];
-    if (response.body.timed_out === true || failures.length > 0) {
+    const failures = result.failures ?? [];
+    if (result.timed_out === true || result.canceled !== undefined || failures.length > 0) {
       throw new Error(
-        `Reindex incomplete for ${sourceIndex}: timed_out=${response.body.timed_out === true}, failures=${failures.length}`,
+        `Reindex incomplete for ${sourceIndex}: timed_out=${result.timed_out === true}, canceled=${result.canceled !== undefined}, failures=${failures.length}`,
       );
     }
-    migratedDocuments += (response.body.created ?? 0) + (response.body.updated ?? 0);
+    migratedDocuments += (result.created ?? 0) + (result.updated ?? 0);
   }
 
   if (targetExists.body || plan.sourceIndices.length > 0) {
