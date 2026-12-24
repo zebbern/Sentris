@@ -1,6 +1,6 @@
 ---
-title: "Components Overview"
-description: "Drag-and-drop building blocks for security automation workflows"
+title: 'Components Overview'
+description: 'Drag-and-drop building blocks for security automation workflows'
 ---
 
 Components are the building blocks of Sentris Flow workflows. Each component performs a specific task and can be connected together to create powerful automation pipelines.
@@ -17,26 +17,26 @@ Components are the building blocks of Sentris Flow workflows. Each component per
   <Card title="AI" icon="brain" href="/components/ai">
     AI-powered analysis and generation tools
   </Card>
-  <Card title="MCP" icon="plug" href="/components/ai">
-    Model Context Protocol servers and tool gateways
+  <Card title="MCP" icon="plug" href="/mcp-library">
+    Saved Model Context Protocol servers and capability catalogs
   </Card>
   <Card title="Security" icon="shield" href="/components/security">
     Security scanning and assessment tools
   </Card>
   <Card title="IT Ops" icon="building" href="/components/core">
-    IT operations and user management workflows
+    Identity, access, and service-management automation
   </Card>
   <Card title="Notification" icon="bell" href="/components/core">
-    Slack, Jira, and other messaging alerts
+    Slack, Discord, Jira, and run-report delivery
   </Card>
   <Card title="Manual Action" icon="user-check" href="/components/core">
-    Human-in-the-loop interactions, approvals, and manual tasks
+    Durable approvals, forms, and user selections
   </Card>
   <Card title="Output" icon="upload" href="/components/core">
     Data export, storage destinations, and integrations
   </Card>
   <Card title="Process" icon="gear" href="/components/core">
-    Routing, deduplication, and workflow orchestration
+    Routing and workflow orchestration
   </Card>
   <Card title="Cloud" icon="cloud" href="/components/core">
     Cloud provider integrations and services
@@ -51,10 +51,10 @@ Components are the building blocks of Sentris Flow workflows. Each component per
 Each component has:
 
 - **Inputs** – Data ports that accept connections from other components
-- **Outputs** – Data ports that can be connected to downstream components  
+- **Outputs** – Data ports that can be connected to downstream components
 - **Parameters** – Configurable settings in the sidebar
 
-Components run inside Docker containers for isolation and reliability. Workflows are orchestrated by [Temporal](https://temporal.io/) with automatic retries and resumability.
+Components run as inline, Docker, or remote activities according to their runner. Docker-backed security tooling is isolated, while workflows are orchestrated by [Temporal](https://temporal.io/) with automatic retries and resumability.
 
 ## Component Structure
 
@@ -82,39 +82,39 @@ See the [Component Development Guide](/development/component-development) for fu
 ### Attack Surface Discovery
 
 ```
-Manual Trigger → Subfinder → DNSx → httpx → Notify
+Entry Point → Subfinder → DNSx → httpx → Artifact Writer
 ```
 
-1. **Manual Trigger** – User provides target domains
+1. **Entry Point** – Defines the target-domain runtime input
 2. **Subfinder** – Discovers subdomains
 3. **DNSx** – Resolves DNS records
 4. **httpx** – Probes for live HTTP services
-5. **Notify** – Sends results to Slack, Discord, or Teams
+5. **Artifact Writer** – Stores the result on the run or in the shared library
 
 ### Secret Detection
 
 ```
-Manual Trigger → TruffleHog → OpenAI Provider → AI Generate Text → Notify
+Entry Point → TruffleHog → OpenAI Provider → AI Generate Text → Slack Message
 ```
 
-1. **Manual Trigger** – User provides repository URL
+1. **Entry Point** – Defines the repository runtime input
 2. **TruffleHog** – Scans for leaked credentials
 3. **OpenAI Provider** – Set up model and API key
 4. **AI Generate Text** – Analyzes and prioritizes findings
-5. **Notify** – Alerts team via Slack, Discord, or email
+5. **Slack Message** – Sends the resulting summary to a configured Slack destination
 
 ## Execution Context
 
 Components receive an `ExecutionContext` with access to:
 
-| Service | Description |
-|---------|-------------|
-| `storage` | File upload/download to MinIO |
-| `secrets` | Encrypted secrets access |
-| `artifacts` | Workflow artifact storage |
-| `trace` | Event recording |
-| `logger` | Structured logging |
-| `terminal` | Terminal output streaming |
+| Service     | Description                   |
+| ----------- | ----------------------------- |
+| `storage`   | File upload/download to MinIO |
+| `secrets`   | Encrypted secrets access      |
+| `artifacts` | Workflow artifact storage     |
+| `trace`     | Event recording               |
+| `logger`    | Structured logging            |
+| `terminal`  | Terminal output streaming     |
 
 ## Building Custom Components
 

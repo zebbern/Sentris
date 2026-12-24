@@ -1,0 +1,27 @@
+---
+title: 'Agent Skills'
+description: 'Import reusable SKILL.md playbooks for isolated coding and investigation agents'
+---
+
+Agent Skills are organization-scoped `SKILL.md` playbooks and supporting files that Sentris can materialize into an OpenCode or Claude Code Agent workspace. They let a workflow reuse maintained instructions, scripts, and references without copying them into a prompt.
+
+## Import skills
+
+Open **Manage → Agent Skills**. Administrators can import skills in either of two ways:
+
+- **Workspace discovery** scans `.agents/skills`, `.claude/skills`, `.github/skills`, `.codex/skills`, `.kimi/skills`, and `.opencode/skills`. Select discovered folders and choose **Import selected**, or import all folders not already in the library.
+- **Zip import** accepts one or more skill folders containing a `SKILL.md`. Enable **Overwrite existing** only when an imported slug should replace the organization copy.
+
+Each imported bundle keeps its nested supporting files. Slugs are unique within the organization, and only enabled skills are available at execution time.
+
+## Use a skill in a workflow
+
+1. Add an **OpenCode Agent** or **Claude Code Agent** node.
+2. Select one or more entries under **Agent Skills**.
+3. Save and run the workflow.
+
+Sentris copies the selected bundles into the isolated agent workspace. OpenCode receives them under `.opencode/skills/{slug}/`, while Claude Code receives them under `.claude/skills/{slug}/`. The agent decides when a selected playbook applies to its task.
+
+Deleting a library entry prevents future runs from selecting it; it does not rewrite an immutable run that already materialized the bundle.
+
+See [AI Components](/components/ai) for the agent inputs, authentication modes, and runtime outputs.

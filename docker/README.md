@@ -4,11 +4,11 @@ This directory contains Docker Compose configurations for running Sentris Flow i
 
 ## Docker Compose Files
 
-| File                       | Purpose                      | When to Use                                            |
-| -------------------------- | ---------------------------- | ------------------------------------------------------ |
-| `docker-compose.infra.yml` | Infrastructure services only | Development with PM2 (frontend/backend on host)        |
-| `docker-compose.full.yml`  | Full stack in containers     | Self-hosted deployment, all services containerized     |
-| `docker-compose.prod.yml`  | Security overlay             | Production SaaS with multitenancy (overlays infra.yml) |
+| File                       | Purpose                      | When to Use                                                     |
+| -------------------------- | ---------------------------- | --------------------------------------------------------------- |
+| `docker-compose.infra.yml` | Infrastructure services only | Development with PM2 (frontend/backend on host)                 |
+| `docker-compose.full.yml`  | Full stack in containers     | Self-hosted deployment, all services containerized              |
+| `docker-compose.prod.yml`  | Draft security overlay       | Overlay development only; not a supported full-stack deployment |
 
 ## Environment Modes
 
@@ -17,6 +17,9 @@ This directory contains Docker Compose configurations for running Sentris Flow i
 ```bash
 just dev
 ```
+
+The current `just` recipe expects a global `pm2` executable. Use `bun run dev`
+when you want the bundled PM2 dependency and cross-platform lifecycle wrapper.
 
 - **Compose file**: `docker-compose.infra.yml`
 - **Frontend/Backend**: Run via PM2 on host machine
@@ -27,7 +30,7 @@ just dev
 **Access (all via port 80):**
 
 - Frontend: http://localhost/
-- Backend API: http://localhost/api/
+- Backend API: http://localhost/api/v1/
 - Analytics: http://localhost/analytics/
 
 **Nginx Routing (nginx.dev.conf):**
@@ -40,10 +43,13 @@ just dev
 
 > **Note:** Service ports (5173, 3211, 5601) are accessible directly for debugging but should not be used in normal development. All traffic flows through nginx on port 80.
 
-### Production Mode (`just prod`)
+### Self-hosted Full Stack
 
 ```bash
-just prod
+docker compose \
+  --env-file self-hosted.env \
+  -f docker/docker-compose.full.yml \
+  up -d --pull always --wait
 ```
 
 - **Compose file**: `docker-compose.full.yml`
@@ -54,7 +60,7 @@ just prod
 **Access (all via port 80):**
 
 - Frontend: http://localhost/
-- Backend API: http://localhost/api/
+- Backend API: http://localhost/api/v1/
 - Analytics: http://localhost/analytics/
 
 **Nginx Routing (nginx.prod.conf):**
@@ -67,24 +73,21 @@ just prod
 
 > **Note:** Frontend and backend containers only expose ports internally. All external traffic flows through nginx on port 80.
 
-### Production Secure Mode (`just prod` with TLS certs)
+### OpenSearch Security Overlay (not a full-stack deployment)
 
 ```bash
-just generate-certs
-export OPENSEARCH_ADMIN_PASSWORD='secure-password'
-export OPENSEARCH_DASHBOARDS_PASSWORD='secure-password'
-just prod
+docker/scripts/generate-certs.sh
 ```
 
-- **Compose files**: `docker-compose.infra.yml` + `docker-compose.prod.yml` (overlay)
-- **Security**: Auto-detected from TLS certs in `docker/certs/`. TLS enabled, authentication required
-- **Multitenancy**: Strict SaaS isolation per customer
-- **Nginx**: Uses `nginx.prod.conf` with container networking
+- **Compose files**: `docker-compose.infra.yml` + `docker-compose.prod.yml`
+- **Scope**: OpenSearch/Dashboards security and nginx overrides only
+- **Limitation**: This overlay does not define the backend, frontend, or worker,
+  so it is not a supported full-stack production start command.
 
-**Access:**
-
-- Analytics: https://localhost/analytics (auth required)
-- OpenSearch: https://localhost:9200 (TLS)
+Use [docs/self-hosting.mdx](../docs/self-hosting.mdx) as the authoritative
+production deployment guide. It documents the required environment file,
+all-in-one stack, and external TLS termination. Do not infer that
+`just prod` plus generated certificates provides a secure full-stack path.
 
 ## Nginx Configuration
 
@@ -95,11 +98,12 @@ just prod
 
 ### Routing Architecture
 
-All modes use nginx as a reverse proxy with unified routing:
+All bundled modes use nginx as an HTTP reverse proxy with unified routing.
+Terminate TLS in an external reverse proxy or load balancer for production.
 
 ```
 ┌─────────────────────────────────────────────────┐
-│               Nginx (port 80/443)               │
+│                 Nginx (port 80)                 │
 ├─────────────────────────────────────────────────┤
 │  /analytics/*  →  OpenSearch Dashboards:5601   │
 │  /api/*        →  Backend:3211                 │
@@ -128,10 +132,10 @@ This is pre-configured in `docker-compose.full.yml`. For detailed analytics docu
 
 ## Agent Runner Images
 
-| Image | Dockerfile | Purpose |
-| ----- | ---------- | ------- |
-| `ghcr.io/zebbern/opencode:latest` | `docker/opencode/` | OpenCode autonomous investigation agent |
-| `ghcr.io/zebbern/claude-code:latest` | `docker/claude-code/` | Claude Code CLI headless agent |
+| Image                                | Dockerfile            | Purpose                                 |
+| ------------------------------------ | --------------------- | --------------------------------------- |
+| `ghcr.io/zebbern/opencode:latest`    | `docker/opencode/`    | OpenCode autonomous investigation agent |
+| `ghcr.io/zebbern/claude-code:latest` | `docker/claude-code/` | Claude Code CLI headless agent          |
 
 Build locally:
 
@@ -172,17 +176,17 @@ docker/
 
 ## Quick Reference
 
-| Command               | Description                                        |
-| --------------------- | -------------------------------------------------- |
-| `just dev`            | Start dev environment (PM2 + Docker infra)         |
-| `just dev stop`       | Stop dev environment                               |
-| `just prod`           | Start full stack in Docker (auto-detects security) |
-| `just prod stop`      | Stop production                                    |
-| `just generate-certs` | Generate TLS certificates                          |
-| `just infra up`       | Start infrastructure only                          |
-| `just help`           | Show all available commands                        |
+| Command                    | Description                                                           |
+| -------------------------- | --------------------------------------------------------------------- |
+| `just dev`                 | Start dev environment (PM2 + Docker infra)                            |
+| `just dev stop`            | Stop dev environment                                                  |
+| Full-stack Compose command | Start the supported self-hosted topology; see `docs/self-hosting.mdx` |
+| `just prod stop`           | Stop production                                                       |
+| `just generate-certs`      | Generate TLS certificates                                             |
+| `just infra up`            | Start infrastructure only                                             |
+| `just help`                | Show all available commands                                           |
 
 ## See Also
 
-- [PRODUCTION.md](PRODUCTION.md) - Detailed production deployment and customer provisioning guide
+- [PRODUCTION.md](PRODUCTION.md) - Draft OpenSearch security-overlay notes and customer provisioning design
 - [docs/analytics-pipeline.mdx](../docs/analytics-pipeline.mdx) - Analytics pipeline and OpenSearch configuration

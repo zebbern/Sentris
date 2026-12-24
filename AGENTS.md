@@ -25,18 +25,18 @@ Full setup guide: `docs/development/dev-environment.mdx`
 # First time setup
 just init                          # Install deps + create .env files
 # OR (without just):
-bun install && cp backend/.env.example backend/.env && cp worker/.env.example worker/.env && cp frontend/.env.example frontend/.env
+bun run setup                      # Cross-platform install + env initialization
 
 # Start dev environment (Docker infra + PM2 apps)
-just dev                           # Recommended (Linux/macOS/WSL)
+just dev                           # Linux/macOS/WSL; currently requires global PM2
 # OR:
 bun run dev                        # Cross-platform; respects SENTRIS_INSTANCE/.sentris-instance
 # OR (manual):
-docker compose -f docker/docker-compose.infra.yml -f docker/docker-compose.dev-ports.yml up -d
+docker compose -p sentris -f docker/docker-compose.infra.yml -f docker/docker-compose.dev-ports.yml up -d
 bun run pm2 -- startOrReload pm2.config.cjs --only sentris-frontend-0,sentris-backend-0,sentris-worker-0
 
 # Status & logs
-just dev status                    # PM2 + Docker + runtime health status
+just dev status                    # PM2 + Docker status
 just dev logs                      # Tail app logs
 bun run dev status                 # Cross-platform PM2 + Docker + runtime health status
 bun run dev logs                   # Cross-platform PM2 app logs
@@ -44,13 +44,13 @@ bun run pm2 -- status              # PM2 only via repo-local binary
 docker ps --filter name=sentris    # Docker only
 
 # Stop
-just dev stop                      # Stop PM2 + Docker
+just dev stop                      # Stop selected PM2 apps; instance 0 also stops its Compose project
 # OR:
 bun run dev stop
 # OR:
 bun run dev:stop
 # OR (manual):
-bun run pm2 -- delete sentris-frontend-0 sentris-backend-0 sentris-worker-0 && docker compose -f docker/docker-compose.infra.yml -f docker/docker-compose.dev-ports.yml down
+bun run pm2 -- delete sentris-frontend-0 sentris-backend-0 sentris-worker-0 && docker compose -p sentris -f docker/docker-compose.infra.yml -f docker/docker-compose.dev-ports.yml down
 
 # Health checks
 curl -sf http://localhost:3211/health        # Backend liveness
@@ -92,12 +92,12 @@ Full details: `docs/MULTI-INSTANCE-DEV.mdx`
 
 Local development runs as **multiple app instances** (PM2) on top of **one shared Docker infra stack**.
 
-- Shared infra (Docker Compose project `sentris`): Postgres/Temporal/Redpanda/Redis/MinIO/Loki on fixed ports.
+- Shared infra: Postgres/Temporal/Redpanda/Redis/MinIO/Loki on fixed ports. The Bun lifecycle uses Docker Compose project `sentris`; current `just` recipes let Compose derive project `docker`, so do not mix their start/status/stop/clean commands.
 - Per-instance apps: `sentris-{frontend,backend,worker}-N`.
 - Isolation is via per-instance DB + Temporal namespace/task queue + Kafka topic suffixing + instance-scoped Kafka consumer groups/client IDs (not per-instance infra containers).
 - The workspace has an **active instance** (stored in `.sentris-instance`, gitignored). If neither `SENTRIS_INSTANCE` nor `.sentris-instance` exists, cross-platform tooling initializes `.sentris-instance` to `0` instead of silently guessing.
 - Instance env files are stored at `.instances/instance-N/{backend,worker,frontend}.env` and can be managed with `just instance-env ...`.
-- `bun run dev` initializes or repairs the active instance env files before PM2 starts, so PowerShell and Bash dev startup use the same instance-scoped env behavior.
+- `bun run dev` initializes or repairs the active instance env files before PM2 starts and uses the repository PM2 dependency. Current `just dev` recipes invoke global `pm2`.
 - `just dev`, `bun run dev`, `just dev clean`, and `bun run dev clean` prune oversized PM2 logs for the selected instance. The default cap is 64MB per app log file; override with `SENTRIS_PM2_LOG_MAX_BYTES`.
 - Backend PM2 dev watch includes `backend/src`, `backend/scripts/seed-templates`, and `packages/shared/src`; worker PM2 dev watch includes worker source plus shared runtime package sources. Keep this in sync when template validation inputs, seed catalogs, or shared execution contracts move.
 

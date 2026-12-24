@@ -312,13 +312,9 @@ organization. Tenant resource names are opaque `o<sha256>` keys, so the visible
 name alone does not identify whether the active identity is the organization or
 the personal `workspace-{userId}` fallback.
 
-**Expected (org tenant active):**
+**Expected:** the active tenant corresponds to the hashed organization identity.
 
-![OpenSearch organization tenant example](media/opensearch-tenant-org-id.png)
-
-**Broken (workspace fallback):**
-
-![OpenSearch personal workspace fallback example](media/opensearch-tenant-workspace-fallback.png)
+**Fallback symptom:** the active tenant corresponds to the user's personal `workspace-{userId}` identity instead.
 
 **Root Cause:** The user's Clerk session does not have an active organization.
 The Clerk JWT (`__session` cookie) only includes `org_id` when the organization
@@ -332,13 +328,7 @@ This can happen when:
 - The user's Clerk session expired and was recreated without org context
 - The frontend didn't call `setActive()` after login
 
-**Clerk Dashboard — user in "local" org (but no active session, causing fallback):**
-
-![Clerk user in local org](media/clerk-user-local-org.png)
-
-**Clerk Dashboard — user in "Test Organization" (active session, working correctly):**
-
-![Clerk user in test org](media/clerk-user-test-org.png)
+Membership in the Clerk dashboard is not enough to prove the browser session has an active organization. Confirm the active organization in the application or decoded session claims before diagnosing the tenant mapping.
 
 **Diagnosis:**
 

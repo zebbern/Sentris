@@ -3,15 +3,12 @@
 ## Table of Contents
 
 1. [Getting Started](#getting-started)
-2. [Interface Overview](#interface-overview)
-3. [Workflows](#workflows)
-4. [Components](#components)
-   - [Core Components](#core-components)
-   - [AI Components](#ai-components)
-   - [MCP Components](#mcp-components)
-   - [Security Components](#security-components)
-5. [Advanced Features](#advanced-features)
-6. [Best Practices](#best-practices)
+2. [Operator](#operator)
+3. [Interface Overview](#interface-overview)
+4. [Workflows](#workflows)
+5. [Components](#components)
+6. [Advanced Features](#advanced-features)
+7. [Best Practices](#best-practices)
 
 ## Getting Started
 
@@ -40,6 +37,14 @@ Once complete, visit **http://localhost** to access Sentris Flow.
 4. **Connect Components** by dragging between ports
 5. **Configure Components** by clicking on them
 6. **Run Workflow** using the Run button in the top bar
+
+## Operator
+
+Open **Operator** when you want to work from an outcome instead of editing the graph directly. Choose a provider, model, stored API-key secret, and approval mode when creating a chat. Operator can inspect workflows and runs, build compile-checked drafts, execute reviewable multi-step plans, investigate findings, and use selected MCP capabilities.
+
+Every message is a durable turn with a visible action timeline. In **Ask for approval** mode, consequential changes pause on an exact action card; in **Approve for me** mode they continue automatically. Operator can also pause to ask one focused question when a required value is missing.
+
+See the [Operator guide](/guides/operator) for workflow authoring, run improvement, finding triage, plans, and recovery behavior.
 
 ## Interface Overview
 
@@ -95,113 +100,21 @@ Once complete, visit **http://localhost** to access Sentris Flow.
 ### Saving and Sharing
 
 1. **Save Locally**: Workflows are saved to your workspace
-2. **Export**: Export workflows as JSON for version control
-3. **Share**: Generate shareable links for collaboration
-4. **Templates**: Save workflows as templates for reuse
-5. **Publish as Template**: Use the Template Publishing wizard in the workflow builder to publish workflows to the community template library via a GitHub PR
+2. **Version**: Each commit creates an immutable workflow version
+3. **Export**: Administrators can export workflows as JSON or YAML
+4. **Templates**: Create from maintained templates or prepare a sanitized workflow contribution
+5. **Operator drafts**: Hydrate a reviewed proposal into the builder as an unsaved draft before applying it
 
 ## Components
 
-### Core Components
+The component palette is the source of truth for installed component IDs, ports, parameters, and readiness. Components use typed connections and run through one of three runner kinds: inline, Docker, or remote.
 
-#### Start Node
+- **Core** components handle workflow entry, data transforms, control flow, storage, and integrations.
+- **Security** components wrap maintained scanners and intelligence sources without reimplementing them.
+- **AI** components include provider configurations, one-shot generation, the durable AI SDK Agent, and isolated coding agents.
+- **MCP** components select saved servers and expose a run-scoped capability anchor to connected agents.
 
-- **Purpose**: Workflow entry point
-- **Output**: `data` - Workflow execution context
-- **Use**: Always required at the beginning of workflows
-
-#### End Node
-
-- **Purpose**: Workflow exit point
-- **Input**: `data` - Final workflow data
-- **Use**: Required to complete workflows
-
-#### HTTP Request
-
-- **Purpose**: Make HTTP requests to external APIs
-- **Configuration**:
-  - Method (GET, POST, PUT, DELETE)
-  - URL with variable substitution
-  - Headers and authentication
-  - Request body
-- **Output**: Response data and status
-
-#### Filesystem
-
-- **Purpose**: Read and write files
-- **Operations**:
-  - Read file contents
-  - Write data to files
-  - List directory contents
-- **Use**: Data persistence and file operations
-
-### AI Components
-
-#### AI Agent
-
-- **Purpose**: LLM-powered analysis and decision making
-- **Configuration**:
-  - System prompt
-  - Model selection (GPT-4, Claude, etc.)
-  - Temperature and max tokens
-  - Context window management
-- **Ports**:
-  - `tools` - Connect MCP tools for enhanced capabilities
-  - `context` - Additional context data
-  - `instructions` - Runtime instructions
-- **Use**: Natural language processing, analysis, content generation
-
-#### Prompt Template
-
-- **Purpose**: Create dynamic prompts with variables
-- **Features**:
-  - Variable substitution
-  - Conditional logic
-  - Template composition
-- **Use**: Reusable prompt patterns with dynamic content
-
-### MCP Components
-
-#### MCP Library
-
-- **Purpose**: Centralized MCP server management
-- **Features**:
-  - Multi-server selection from library
-  - Automatic tool registration
-  - Health status monitoring
-- **Configuration**:
-  - Select servers from available list
-  - View tool counts and health status
-- **Output**: `tools` (contract: `mcp.tool`) - Connect to AI Agent
-- **Use**: Enable multiple MCP servers without individual nodes
-
-**Example Usage**:
-
-1. Drag MCP Library to canvas
-2. Select AWS CloudTrail + CloudWatch servers
-3. Connect "tools" port to AI Agent "tools" port
-4. AI Agent can now query AWS services
-
-### Security Components
-
-#### Nuclei Scanner
-
-- **Purpose**: Vulnerability scanning with Nuclei
-- **Configuration**:
-  - Template selection
-  - Target URLs/IPs
-  - Rate limiting
-  - Output formats
-- **Use**: Web application vulnerability scanning
-
-#### TruffleHog
-
-- **Purpose**: Secret detection in code
-- **Features**:
-  - Git repository scanning
-  - Multiple secret detection engines
-  - false positive reduction
-- **Use**: CI/CD pipeline security, code review
+Use the [component overview](/components/overview), [AI reference](/components/ai), and [MCP Library guide](/mcp-library) for current configuration. Avoid copying old port names from exported graphs; reopen the node in the current builder instead.
 
 ## Advanced Features
 
@@ -223,10 +136,10 @@ Publish a workflow as a community template using the 4-step wizard in the workfl
 
 1. **Configure** — Set template name, category, and tags
 2. **Review** — Preview the generated JSON definition
-3. **Publish** — Submit as a GitHub pull request
-4. **Done** — Confirmation with a link to the PR
+3. **Publish** — Validate and sanitize the contribution payload
+4. **Done** — Continue to the repository contribution flow
 
-The wizard auto-detects whether the workflow matches an existing template and offers to update it.
+The wizard auto-detects whether the workflow matches an existing template and offers to update it. A community template becomes available only after its contribution is reviewed and merged.
 
 ### Findings Panel
 
@@ -235,19 +148,20 @@ The **Findings** tab in the bottom panel aggregates security findings from all n
 - **Filter by severity** — Use the severity pills (Critical, High, Medium, Low, Info) to narrow results.
 - **Filter by source** — Select a specific source node from the dropdown.
 - **Export to CSV** — Download the filtered findings as a CSV file.
-- **Export to Markdown** — Download a formatted Markdown report with severity summary and grouped findings.
+- **Export to Markdown** — Download a formatted Markdown report for the filtered run findings.
 
-When the finding count exceeds 500, the table is truncated for performance. Click **Show All** to display the full list.
+When the filtered finding count exceeds 500, the table renders the first 500 rows for performance. Export the filtered data to include the complete result set.
 
 ### Findings Dashboard
 
 The standalone **Findings** page (`/findings`) provides a cross-workflow view of all security findings:
 
 - **Table view** — Browse findings with severity, source, status, and timestamp columns. Click any row to open the detail view.
-- **Detail view** — Inspect full finding metadata, raw output, and remediation guidance.
+- **Detail view** — Inspect source metadata, triage, linked ticket, raw observation data, and triage activity. Availability and schema notices identify degraded or legacy data.
 - **Export** — Download filtered findings as CSV or JSON.
 - **Severity chart** — Visual distribution of findings by severity.
-- **Advanced filters** — Narrow results by date range, workflow, tool, severity, and status.
+- **Advanced filters** — Narrow results by date range, workflow, tool, severity, and status. Run- and scope-specific links apply their context through the URL.
+- **Operator handoff** — Select **Ask Operator** from a finding detail sheet to start a grounded investigation with its exact identity and source context.
 
 ### Notification Channels
 
@@ -255,12 +169,12 @@ Notification channels route workflow run events to external services so your tea
 
 #### Supported Event Types
 
-| Event | Fires When |
-|-------|------------|
+| Event           | Fires When                           |
+| --------------- | ------------------------------------ |
 | `run.completed` | A workflow run finishes successfully |
-| `run.failed` | A workflow run encounters an error |
+| `run.failed`    | A workflow run encounters an error   |
 | `run.cancelled` | A workflow run is manually cancelled |
-| `run.timed_out` | A workflow run exceeds its timeout |
+| `run.timed_out` | A workflow run exceeds its timeout   |
 
 #### Configuring a Slack Webhook Channel
 
@@ -307,15 +221,15 @@ Manage the full lifecycle of security findings — from initial discovery throug
 
 Every finding starts in the **New** state. The 7-state lifecycle enforces valid transitions:
 
-| State | Valid Next States |
-|-------|-------------------|
-| **New** | Triaged, Won't Fix, Accepted Risk |
-| **Triaged** | In Progress, Won't Fix, Accepted Risk |
-| **In Progress** | Fixed, Won't Fix, Accepted Risk |
-| **Fixed** | Verified, In Progress |
-| **Verified** | *(terminal — no further transitions)* |
-| **Won't Fix** | Triaged *(reopen)* |
-| **Accepted Risk** | Triaged *(reopen)* |
+| State             | Valid Next States                     |
+| ----------------- | ------------------------------------- |
+| **New**           | Triaged, Won't Fix, Accepted Risk     |
+| **Triaged**       | In Progress, Won't Fix, Accepted Risk |
+| **In Progress**   | Fixed, Won't Fix, Accepted Risk       |
+| **Fixed**         | Verified, In Progress                 |
+| **Verified**      | _(terminal — no further transitions)_ |
+| **Won't Fix**     | Triaged _(reopen)_                    |
+| **Accepted Risk** | Triaged _(reopen)_                    |
 
 Invalid transitions are rejected by the backend with an error that includes the current status and valid next states.
 
@@ -339,7 +253,12 @@ Click any finding row (table view) or card (Kanban view) to open the **detail sh
 
 - **Triage controls** — Update status, assignee, severity override, and notes.
 - **Assignee picker** — Lists organization members via Clerk integration.
+- **Evidence** — Inspect source workflow/run metadata and the raw canonical observation.
+- **Linked ticket** — Open the current external ticket when a ticketing integration created one.
 - **Activity timeline** — Chronological history of every triage change: status transitions, assignments, severity overrides, and comments with user attribution and timestamps.
+- **Ask Operator** — Continue the finding in a new Operator session without manually copying its ID.
+
+Operator run results offer the same handoff and an inline **Edit triage** form. Updates remain pending until refreshed canonical data confirms the durable action.
 
 #### Status Filter
 
@@ -368,19 +287,17 @@ Set up recurring workflows:
 Trigger workflows via REST API:
 
 ```bash
-curl -X POST http://localhost/api/v1/workflows/run \
+curl -X POST http://localhost/api/v1/workflows/<workflow-id>/run \
   -H "Content-Type: application/json" \
-  -d '{"workflowId": "workflow-123", "params": {}}'
+  -H "Idempotency-Key: <unique-request-id>" \
+  -d '{"inputs": {"target": "https://example.com"}}'
 ```
+
+Use the workflow's runtime-input IDs as keys. A saved immutable `versionId` can be supplied when the caller must pin the exact version.
 
 ### Error Handling
 
-Configure error handling strategies:
-
-1. **Retry Logic**: Set retry attempts and delays
-2. **Fallback Nodes**: Alternative paths for failures
-3. **Error Notifications**: Email/webhook alerts
-4. **Circuit Breakers**: Prevent cascading failures
+Workflow compilation rejects invalid graphs before execution. Component retry policies run through Temporal, and terminal failures retain trace, log, and result evidence in the run inspector. Use explicit approval or input components when a workflow should pause for a person rather than guessing a value.
 
 ## Best Practices
 
@@ -400,7 +317,7 @@ Configure error handling strategies:
 
 ### Security Considerations
 
-1. **Credential Management**: Use environment variables, not hardcoded values
+1. **Credential Management**: Use Sentris Secrets and credential mappings instead of hardcoding values in graphs
 2. **Least Privilege**: Grant minimal required permissions
 3. **Audit Trails**: Enable logging for compliance
 4. **Network Isolation**: Separate development and production environments
@@ -438,7 +355,7 @@ Configure error handling strategies:
 
 ```bash
 # Check service status
-just dev status
+bun run dev status
 
 # View logs
 just dev logs
@@ -452,7 +369,8 @@ curl http://localhost/api/v1/mcp-servers
 - **Documentation**: [Full Documentation](https://github.com/zebbern/Sentris/tree/main/docs)
 - **Community**: [Discord Server](https://discord.gg/fmMA4BtNXC)
 - **GitHub**: [Repository](https://github.com/zebbern/Sentris)
-- **Examples**: [Workflow Examples](./workflows/)
+- **Templates**: [Template Library](/guides/template-library)
+- **Execution**: [Workflow execution status](/workflows/execution-status)
 
 ## Support
 

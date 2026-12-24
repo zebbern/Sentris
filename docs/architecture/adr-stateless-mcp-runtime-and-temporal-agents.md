@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted; run-gateway, durable component invocation, and Operator-turn slices implemented, dependent work pending** — 2026-08-02
+**Accepted; run gateway, worker runtime manager, durable MCP operations, Operator journeys, durable graph Agents/follow-ups, and saved catalog implemented; bounded compatibility work pending** — 2026-08-08
 
 ## Context
 
@@ -20,9 +20,9 @@ it is not horizontally correct when a generic worker address resolves to a diffe
 process from the one holding a subprocess or routing map.
 
 Studio also layers an in-memory MCP task store and polling loop over Temporal, even
-though the Sentris run and Temporal Workflow are already the durable task. The AI agent
-runs its entire model/tool loop in one retryable activity, allowing late cleanup failure
-to repeat previously successful side effects.
+though the Sentris run and Temporal Workflow are already the durable task. Before the
+durable-Agent migration, the AI Agent ran its entire model/tool loop in one retryable
+activity, allowing late cleanup failure to repeat previously successful side effects.
 
 MCP `2026-07-28` changes the protocol assumptions: modern HTTP no longer uses
 `initialize`, `initialized`, or `Mcp-Session-Id`; each request is self-contained;
@@ -39,7 +39,7 @@ Sentris will use a **stateless dual-era MCP facade**, a **protocol-independent c
 and invocation boundary**, **worker-owned runtime leases**, and **Temporal-owned durable
 agent/task lifecycle**.
 
-### Implementation status (2026-08-01)
+### Implementation status (2026-08-08)
 
 The inbound run-gateway foundation is implemented. Its official SDK v2 facade builds a
 request-local server from authenticated run scope and serves modern plus
@@ -231,14 +231,15 @@ history, while the provider-neutral action audit keeps a stable Sentris idempote
 Pre-deployment turn histories without that provider metadata are represented to the model
 as bounded durable observations instead of forged native tool calls.
 
-Two outbound compatibility boundaries remain. Contract-v1 snapshots have no runtime
+Three outbound compatibility boundaries remain. Contract-v1 snapshots have no runtime
 bindings and continue through the existing tool-only path owned by the backend MCP
-gateway and the permanent Temporal patch boundary. Remove that path only after all v1
-tokens have expired and every Workflow history that can execute the old Update is
-terminal or retired. Contract-v2 snapshots whose tool-only sources are still unbound
-also use the explicitly named compatibility path; Task 8 owns migrating those callers
-to saved-source runtime bindings, after which the gateway fallback and outbound v1 pool
-can be deleted. A v2 unbound source never gains resource or prompt behavior.
+gateway and the permanent Temporal patch boundary. Contract-v2 snapshots whose
+tool-only sources are still unbound also use the explicitly named compatibility path;
+a v2 unbound source never gains resource or prompt behavior. Finally, the no-snapshot
+gateway branch used by pre-deployment histories and already-issued tokens still
+discovers and invokes through the legacy outbound pool. Remove these paths only after
+their Workflow histories are terminal or retired, all affected tokens have expired,
+and Task 8 has migrated the unbound v2 callers to saved-source runtime bindings.
 
 The contract-v2 rollout is coordinated across backend and worker. The legacy tool protocol
 query and the generic MCP-operation protocol query are distinct: the backend issues v2
@@ -261,14 +262,19 @@ run identity. Only one follow-up may be queued or running per conversation. Rema
 Tasks, the Task 8 unbound-source migration, and the separately bounded Studio v1 sessionful
 migration.
 
-### Protocol boundary
+### Protocol boundary: current state and target
 
-The official MCP TypeScript SDK is the wire owner, with v2 canonical/default. Gateway
-and Studio retain separate product routes and authentication but use one request-local
-server factory, public schema APIs, and dialect-preserving JSON Schema. Modern requests
-do not create backend transport sessions. Existing Nest authentication/authorization
-and deployment-appropriate Host/Origin policy run before the SDK handler and pass
-immutable caller scope into its auth context.
+The official MCP TypeScript SDK is the wire owner, with v2 canonical/default. The run
+gateway already uses the shared request-local server factory, public schema APIs, and
+dialect-preserving JSON Schema. Modern run-gateway requests do not create backend
+transport sessions. Existing Nest authentication/authorization and deployment-appropriate
+Host/Origin policy run before the SDK handler and pass immutable caller scope into its
+auth context.
+
+Studio retains its separate v1 sessionful route, SDK v1 server, affinity cookie, and
+Redis registry until the bounded Studio migration is complete. The target is for Studio
+to retain its product route and authentication while adopting the shared request-local
+facade; this paragraph does not describe the current Studio transport.
 
 The v2 SDK's legacy-stateless mode is the default compatibility path. The only permitted
 exception is a quarantined v1 session adapter proven necessary by the versioned
@@ -276,12 +282,15 @@ supported-client matrix. The backend MCP module owns it, it receives no new feat
 and it has a mandatory remove-or-explicitly-renew decision no later than its second
 normal release. Renewal requires an ADR update and product approval.
 
-Outbound discovery and calls use one official-v2 client adapter with consistent version
-negotiation, cancellation, timeout, schema, OAuth, and cleanup behavior. Remote HTTP
-uses automatic modern/legacy negotiation. A managed stdio lease may use the SDK's owned,
-reaped sibling probe before starting one persistent child and caches the resulting era
-verdict. Spawn-per-invocation stdio defaults to legacy unless explicitly configured for
-auto or pinned modern behavior.
+Canonical outbound discovery and runtime-bound calls use one official-v2 client adapter
+with consistent version negotiation, cancellation, timeout, schema, OAuth, and cleanup
+behavior. Remote HTTP uses automatic modern/legacy negotiation. A managed stdio lease
+may use the SDK's owned, reaped sibling probe before starting one persistent child and
+caches the resulting era verdict. Spawn-per-invocation stdio defaults to legacy unless
+explicitly configured for auto or pinned modern behavior. The explicitly named outbound
+v1 pool remains behind the contract-v1, contract-v2-unbound, and no-snapshot
+compatibility boundaries above; removing it is Task 8 work, not an unimplemented
+canonical client.
 
 Protocol-era verdicts, cacheable MCP list/read responses, and immutable run/operation
 capability snapshots use separate freshness rules. Private responses and client pools

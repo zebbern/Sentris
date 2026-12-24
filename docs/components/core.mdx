@@ -1,6 +1,6 @@
 ---
-title: "Core Components"
-description: "Essential building blocks for workflow inputs, outputs, and data transformation"
+title: 'Core Components'
+description: 'Essential building blocks for workflow inputs, outputs, and data transformation'
 ---
 
 Core components handle workflow triggers, file operations, data transformation, and output destinations.
@@ -9,17 +9,18 @@ Core components handle workflow triggers, file operations, data transformation, 
 
 ## Triggers
 
-### Manual Trigger
+### Entry Point
 
-Starts a workflow manually. Configure runtime inputs to collect data (files, text, etc.) when triggered.
+Defines the values a workflow accepts from manual, API, scheduled, target-scoped, or Operator launches. Each runtime input creates a typed output port for downstream nodes.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
+| Parameter       | Type | Description                         |
+| --------------- | ---- | ----------------------------------- |
 | `runtimeInputs` | JSON | Define inputs to collect at runtime |
 
-**Supported input types:** `file`, `text`, `number`, `json`, `array`
+**Supported input types:** `file`, `text`, `number`, `boolean`, `json`, `array`, `secret`
 
 **Example use cases:**
+
 - Collect uploaded scope files before running security scans
 - Prompt operators for target domains or API keys
 
@@ -29,24 +30,30 @@ Starts a workflow manually. Configure runtime inputs to collect data (files, tex
 
 Sends HTTP requests to external endpoints with configurable method, authentication, and content type.
 
-| Input | Type | Description |
-|-------|------|-------------|
-| `url` | URL | Destination endpoint |
+| Input     | Type | Description           |
+| --------- | ---- | --------------------- |
+| `url`     | URL  | Destination endpoint  |
 | `headers` | JSON | Optional HTTP headers |
-| `body` | Any | Optional request body |
+| `body`    | Any  | Optional request body |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `method` | Select | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS |
-| `contentType` | Select | JSON, Form URL Encoded, Text/Plain, Custom |
-| `authentication` | Select | None, Bearer Token, Basic Auth, Custom Header |
+| Parameter     | Type    | Description                                      |
+| ------------- | ------- | ------------------------------------------------ |
+| `method`      | Select  | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS     |
+| `contentType` | Select  | JSON, Form URL Encoded, Text/Plain, Custom       |
+| `authType`    | Select  | None, Bearer Token, Basic Auth, or Custom Header |
+| `timeout`     | Number  | Request timeout in milliseconds                  |
+| `failOnError` | Boolean | Fail the node on a 4xx or 5xx response           |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `status` | Number | HTTP status code |
-| `body` | String | Response body |
+| Output       | Type   | Description                                  |
+| ------------ | ------ | -------------------------------------------- |
+| `status`     | Number | HTTP status code                             |
+| `statusText` | String | HTTP status text                             |
+| `data`       | JSON   | Parsed JSON response, or the response string |
+| `headers`    | JSON   | Response headers                             |
+| `rawBody`    | String | Unparsed response body                       |
 
 **Example use cases:**
+
 - Fetch external threat intelligence feeds
 - POST scan results to a custom API or webhook
 - Integrate with REST APIs that require authentication
@@ -59,14 +66,14 @@ Sends HTTP requests to external endpoints with configurable method, authenticati
 
 Loads file content from storage for use in workflows.
 
-| Input | Type | Description |
-|-------|------|-------------|
+| Input    | Type | Description                |
+| -------- | ---- | -------------------------- |
 | `fileId` | UUID | File ID from uploaded file |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `file` | Object | File metadata + base64 content |
-| `textContent` | String | Decoded UTF-8 text |
+| Output        | Type   | Description                    |
+| ------------- | ------ | ------------------------------ |
+| `file`        | Object | File metadata + base64 content |
+| `textContent` | String | Decoded UTF-8 text             |
 
 ---
 
@@ -74,14 +81,17 @@ Loads file content from storage for use in workflows.
 
 Splits text into an array of strings by separator.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
+| Input  | Type        | Description           |
+| ------ | ----------- | --------------------- |
 | `text` | String/File | Text content to split |
+
+| Parameter   | Type   | Description                     |
+| ----------- | ------ | ------------------------------- |
 | `separator` | String | Split character (default: `\n`) |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `items` | Array | Split strings |
+| Output  | Type   | Description     |
+| ------- | ------ | --------------- |
+| `items` | Array  | Split strings   |
 | `count` | Number | Number of items |
 
 **Example:** Split newline-delimited subdomains before passing to scanners.
@@ -92,14 +102,20 @@ Splits text into an array of strings by separator.
 
 Joins array elements into a single string.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `items` | Array | Array of strings to join |
-| `separator` | String | Join character (default: `\n`) |
+| Input   | Type         | Description                                     |
+| ------- | ------------ | ----------------------------------------------- |
+| `items` | Array/String | Array of strings, text, or supported file value |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `text` | String | Joined string |
+| Parameter   | Type   | Description                           |
+| ----------- | ------ | ------------------------------------- |
+| `separator` | String | Join character (default: `\n`)        |
+| `prefix`    | String | Optional text placed before each item |
+| `suffix`    | String | Optional text placed after each item  |
+
+| Output  | Type   | Description            |
+| ------- | ------ | ---------------------- |
+| `text`  | String | Joined string          |
+| `count` | Number | Number of joined items |
 
 ---
 
@@ -109,110 +125,135 @@ Joins array elements into a single string.
 
 Fetches secrets from the Sentris-managed secret store.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `secretName` | Secret | Secret name or UUID |
-| `version` | Number | Optional version pin |
-| `outputFormat` | Select | `raw` or `json` |
+| Parameter      | Type   | Description          |
+| -------------- | ------ | -------------------- |
+| `secretId`     | Secret | Secret name or UUID  |
+| `version`      | Number | Optional version pin |
+| `outputFormat` | Select | `raw` or `json`      |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `secret` | Any | Resolved secret value (masked in logs) |
-| `metadata` | Object | Secret version info |
+| Output     | Type   | Description                            |
+| ---------- | ------ | -------------------------------------- |
+| `secret`   | Any    | Resolved secret value (masked in logs) |
+| `metadata` | Object | Secret version info                    |
 
-<Note>
-  Secret values are automatically masked in all logs and terminal output.
-</Note>
+<Note>Secret values are automatically masked in all logs and terminal output.</Note>
 
 ---
 
 ## Data Transformation
 
-### Array Pick
+### Array Item Picker
 
-Extracts specific items from an array by index.
+Selects one string from an array by zero-based index.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `array` | Array | Source array |
-| `indices` | Array | Indices to pick |
+| Input   | Type   | Description                     |
+| ------- | ------ | ------------------------------- |
+| `items` | Array  | Array of strings to select from |
+| `index` | Number | Zero-based item index           |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `picked` | Array | Selected items |
+| Output  | Type   | Description              |
+| ------- | ------ | ------------------------ |
+| `value` | String | Selected string          |
+| `index` | Number | Selected index           |
+| `total` | Number | Number of incoming items |
 
 ### Array Pack
 
 Combines multiple values into a single array.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `values` | Any[] | Values to pack |
+| Input   | Type   | Description                                |
+| ------- | ------ | ------------------------------------------ |
+| `a`–`e` | String | Up to five optional strings, kept in order |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `array` | Array | Packed array |
-
-### Console Log
-
-Outputs data to workflow logs for debugging.
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `data` | Any | Data to log |
-| `label` | String | Optional label |
-
----
+| Output  | Type   | Description                |
+| ------- | ------ | -------------------------- |
+| `items` | Array  | Defined, non-empty strings |
+| `count` | Number | Number of strings packed   |
 
 ## Storage Destinations
 
 ### Artifact Writer
 
-Writes workflow artifacts to Sentris storage.
+Serializes any value and stores it directly in the current run, the shared Artifact Library, or both.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `content` | Any | Content to store |
-| `filename` | String | Artifact filename |
-| `mimeType` | String | Content type |
+| Input          | Type   | Description                                                         |
+| -------------- | ------ | ------------------------------------------------------------------- |
+| `artifactName` | String | Optional name with run, node, date, time, or timestamp placeholders |
+| `content`      | Any    | Text, JSON, arrays, or another serializable value                   |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `artifactId` | UUID | Stored artifact ID |
-| `url` | String | Download URL |
+| Parameter                  | Type    | Description                              |
+| -------------------------- | ------- | ---------------------------------------- |
+| `fileExtension`            | String  | Extension appended to the artifact name  |
+| `mimeType`                 | String  | Stored content type                      |
+| `saveToRunArtifacts`       | Boolean | Keep the artifact on the run timeline    |
+| `publishToArtifactLibrary` | Boolean | Also publish it to the workspace library |
+
+Outputs include the resolved `artifactId`, `artifactName`, `fileName`, byte `size`, selected `destinations`, and whether it was `saved`.
+
+### Artifact Destination
+
+Produces a reusable destination configuration for writer components.
+
+| Parameter                  | Type    | Description                         |
+| -------------------------- | ------- | ----------------------------------- |
+| `saveToRunArtifacts`       | Boolean | Store files on the run timeline     |
+| `publishToArtifactLibrary` | Boolean | Publish files to the shared library |
+| `label`                    | String  | Optional destination label          |
+| `description`              | String  | Optional destination description    |
+
+Connect its `destination` output to File Writer.
 
 ### File Writer
 
-Writes content to a file in workflow storage.
+Writes structured, text, or base64 content through a connected destination provider.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `content` | String | File content |
-| `path` | String | File path |
+| Input         | Type        | Description                                    |
+| ------------- | ----------- | ---------------------------------------------- |
+| `content`     | Any         | Payload to serialize and persist               |
+| `destination` | Destination | Connect Artifact Destination or S3 Destination |
 
-### Destination S3
+| Parameter       | Type   | Description                                    |
+| --------------- | ------ | ---------------------------------------------- |
+| `fileName`      | String | Stored file name                               |
+| `mimeType`      | String | Stored content type                            |
+| `contentFormat` | Select | Interpret the payload as text, JSON, or base64 |
+| `metadata`      | JSON   | Optional artifact metadata                     |
 
-Uploads files to an S3-compatible bucket.
+Outputs describe the stored file, artifact destinations, and any remote-upload responses.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `bucket` | String | S3 bucket name |
-| `key` | String | Object key |
-| `content` | Buffer | File content |
-| `credentials` | Object | AWS credentials |
+### S3 Destination
 
-### AWS Credentials
+Produces a destination configuration that File Writer uses to upload to S3 or compatible storage.
+
+| Input         | Type       | Description                       |
+| ------------- | ---------- | --------------------------------- |
+| `credentials` | Credential | Connect an AWS Credentials Bundle |
+
+| Parameter        | Type    | Description                        |
+| ---------------- | ------- | ---------------------------------- |
+| `bucket`         | String  | Destination bucket                 |
+| `region`         | String  | Optional AWS region                |
+| `pathPrefix`     | String  | Optional prefix for generated keys |
+| `objectKey`      | String  | Optional explicit object key       |
+| `endpoint`       | String  | Optional S3-compatible endpoint    |
+| `forcePathStyle` | Boolean | Use path-style bucket addressing   |
+| `publicUrl`      | String  | Optional public URL prefix         |
+
+Connect the resulting `destination` output to File Writer.
+
+### AWS Credentials Bundle
 
 Provides AWS credentials for S3 operations.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `accessKeyId` | Secret | AWS Access Key ID |
-| `secretAccessKey` | Secret | AWS Secret Access Key |
-| `region` | String | AWS region |
+| Input             | Type   | Description                        |
+| ----------------- | ------ | ---------------------------------- |
+| `accessKeyId`     | Secret | AWS access key ID                  |
+| `secretAccessKey` | Secret | AWS secret access key              |
+| `sessionToken`    | Secret | Optional STS or assumed-role token |
+| `region`          | String | Optional default AWS region        |
 
-| Output | Type | Description |
-|--------|------|-------------|
+| Output        | Type   | Description                         |
+| ------------- | ------ | ----------------------------------- |
 | `credentials` | Object | Credential object for S3 components |
 
 ---
@@ -221,24 +262,24 @@ Provides AWS credentials for S3 operations.
 
 ### Analytics Sink
 
-Indexes workflow output data into OpenSearch for analytics dashboards, queries, and alerts. Connect the `results` port from upstream security scanners.
+Indexes arrays of structured analytics results into OpenSearch for dashboards, queries, and alerts. The default input is `input1`; editing **Data Inputs** adds or renames ports for multiple scanner sources.
 
-| Input | Type | Description |
-|-------|------|-------------|
-| `data` | Any | Data to index. Works best with `list<json>` from scanner `results` ports. |
+| Output           | Type    | Description                                        |
+| ---------------- | ------- | -------------------------------------------------- |
+| `indexed`        | Boolean | Whether the requested batch was fully indexed      |
+| `documentCount`  | Number  | Number of documents accepted                       |
+| `indexName`      | String  | OpenSearch index used                              |
+| `succeededCount` | Number  | Documents OpenSearch accepted                      |
+| `failedCount`    | Number  | Documents OpenSearch rejected                      |
+| `degraded`       | Boolean | Whether only part of the requested batch succeeded |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `indexed` | Boolean | Whether data was successfully indexed |
-| `documentCount` | Number | Number of documents indexed |
-| `indexName` | String | Name of the OpenSearch index used |
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `indexSuffix` | String | Custom suffix for the index name. Defaults to slugified workflow name. |
-| `assetKeyField` | Select | Field to use as asset identifier. Options: auto, asset_key, host, domain, subdomain, url, ip, asset, target, custom |
-| `customAssetKeyField` | String | Custom field name when assetKeyField is "custom" |
-| `failOnError` | Boolean | When enabled, workflow stops if indexing fails. Default: false (fire-and-forget) |
+| Parameter             | Type    | Description                                                                                                         |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `dataInputs`          | List    | Defines the analytics-result input ports and optional source tags                                                   |
+| `indexSuffix`         | String  | Optional custom analytics suffix; leave empty for the canonical findings index                                      |
+| `assetKeyField`       | Select  | Field to use as asset identifier. Options: auto, asset_key, host, domain, subdomain, url, ip, asset, target, custom |
+| `customAssetKeyField` | String  | Custom field name when `assetKeyField` is `custom`                                                                  |
+| `failOnError`         | Boolean | Strict mode: require configured input data and fail when validation or indexing fails                               |
 
 **How it works:**
 
@@ -248,6 +289,7 @@ Indexes workflow output data into OpenSearch for analytics dashboards, queries, 
 4. All documents get the same `@timestamp`
 
 **Example use cases:**
+
 - Index Nuclei scan results for trend analysis
 - Store TruffleHog secrets for tracking over time
 - Aggregate vulnerability data across workflows
@@ -260,19 +302,14 @@ Indexes workflow output data into OpenSearch for analytics dashboards, queries, 
 
 ## Logic & Routing
 
-### Logic Script
+### Script / Logic
 
 Executes custom JavaScript/TypeScript logic within a workflow. Useful for data transformations, conditional logic, and custom processing that does not warrant a full component.
 
-| Input | Type | Description |
-|-------|------|-------------|
-| `data` | Any | Input data to process |
-
-| Output | Type | Description |
-|--------|------|-------------|
-| `result` | Any | Processed output from the script |
+The component does not have fixed `data` and `result` ports. Configure **Input Variables** and **Output Variables**; each named variable becomes a typed port available to the `script` function. Supported variable types include scalar values, secrets, lists, JSON, and analytics-result arrays.
 
 **Example use cases:**
+
 - Filter and reshape scan output before passing to downstream components
 - Implement custom scoring or prioritization logic
 - Parse non-standard data formats
@@ -281,20 +318,36 @@ Executes custom JavaScript/TypeScript logic within a workflow. Useful for data t
 
 ### Conditional Router
 
-Routes workflow execution to different branches based on configurable conditions. Evaluates input data against rules to determine which output port to activate.
+Routes a value to one of two fixed branches after evaluating a configurable condition.
 
-| Input | Type | Description |
-|-------|------|-------------|
-| `data` | Any | Data to evaluate conditions against |
+| Input   | Type | Description       |
+| ------- | ---- | ----------------- |
+| `value` | Any  | Value to evaluate |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| Dynamic | Any | One output port per configured route |
+| Output      | Type | Description                                |
+| ----------- | ---- | ------------------------------------------ |
+| `matched`   | Any  | Original value when the condition is true  |
+| `unmatched` | Any  | Original value when the condition is false |
+
+Choose equals, not-equals, contains, numeric comparisons, regular expression, empty, or truthy checks. An optional JSON dot path selects a nested value before evaluation.
 
 **Example use cases:**
+
 - Route high-severity findings to immediate alerting, low-severity to a report
 - Branch workflows based on scan result count or type
 - Implement conditional logic without writing code
+
+---
+
+### For Each
+
+Repeats a connected workflow body for each value in an input list. The orchestrator, rather than an ordinary inline component activity, owns the loop lifecycle.
+
+| Input   | Type | Description                     |
+| ------- | ---- | ------------------------------- |
+| `items` | List | Values to process one at a time |
+
+During an iteration, `currentItem`, `index`, and `total` feed the loop body. After the loop completes, `results` contains collected iteration outputs and `iterations` reports the number completed. Use `maxIterations` to apply an optional cap.
 
 ---
 
@@ -302,34 +355,43 @@ Routes workflow execution to different branches based on configurable conditions
 
 Removes duplicate entries from an array based on a configurable key field. Useful for deduplicating results from multiple scan sources.
 
-| Input | Type | Description |
-|-------|------|-------------|
+| Input   | Type  | Description                   |
+| ------- | ----- | ----------------------------- |
 | `items` | Array | Array of items to deduplicate |
 
-| Output | Type | Description |
-|--------|------|-------------|
+| Output   | Type  | Description        |
+| -------- | ----- | ------------------ |
 | `unique` | Array | Deduplicated items |
 
+The `duplicates` output contains removed entries and `stats` reports totals. Configure `keys` to deduplicate by selected object fields, or leave it empty to compare complete objects; `caseSensitive` controls string comparison.
+
 **Example use cases:**
+
 - Deduplicate subdomains discovered by multiple tools (Subfinder + Amass)
 - Remove duplicate vulnerabilities from overlapping scans
 
 ---
 
-### Workflow Call
+### Call Workflow
 
 Invokes another Sentris Flow workflow as a sub-workflow. Enables workflow composition and reuse.
 
-| Input | Type | Description |
-|-------|------|-------------|
-| `workflowId` | String | ID of the workflow to call |
-| `input` | Any | Input data to pass to the sub-workflow |
+| Parameter         | Type   | Description                                     |
+| ----------------- | ------ | ----------------------------------------------- |
+| `workflowId`      | Select | Child workflow to execute                       |
+| `versionStrategy` | Select | Use its current version or one specific version |
+| `versionId`       | UUID   | Version used when the strategy is `specific`    |
+| `timeoutSeconds`  | Number | Maximum child execution time                    |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `result` | Any | Output from the sub-workflow |
+The selected child workflow's runtime-input contract creates the node's input ports dynamically.
+
+| Output       | Type | Description                     |
+| ------------ | ---- | ------------------------------- |
+| `result`     | JSON | Outputs from the child workflow |
+| `childRunId` | Text | ID of the created child run     |
 
 **Example use cases:**
+
 - Reuse a common scanning pipeline across multiple parent workflows
 - Build modular workflow libraries with shared building blocks
 
@@ -337,40 +399,32 @@ Invokes another Sentris Flow workflow as a sub-workflow. Enables workflow compos
 
 ## Data Sources
 
-### Text Block
+### Text
 
-Provides a static text value as an input source. Useful for injecting constant values like target lists, prompts, or configuration strings.
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `text` | Textarea | Static text content |
-
-| Output | Type | Description |
-|--------|------|-------------|
-| `text` | String | The configured text value |
-
-**Example use cases:**
-- Provide a list of target domains as workflow input
-- Inject a static system prompt for AI components
+Adds Markdown notes and documentation to the canvas. This component is UI-only: it has no runtime input or output ports and is excluded from workflow execution. Use Entry Point or another executable component when downstream nodes need an actual text value.
 
 ---
 
 ## MCP
 
-### MCP Library
+### Custom MCPs
 
-Discovers and exposes tools from the Sentris MCP Library. Provides access to pre-configured Model Context Protocol (MCP) servers for AI agents.
+Scopes saved Model Context Protocol (MCP) server capabilities for connected AI agents. Select individual saved servers or expose all enabled servers for reusable templates.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `servers` | Select | MCP servers to connect to from the library |
+| Parameter               | Type         | Description                                              |
+| ----------------------- | ------------ | -------------------------------------------------------- |
+| `enabledServers`        | Multi-select | Saved MCP servers to expose                              |
+| `useAllEnabled`         | Toggle       | Expose every enabled saved server at run time            |
+| `toolExclusions`        | Multi-select | Server-qualified tools to exclude                        |
+| `continueOnServerError` | Toggle       | Continue when an optional selected server is unavailable |
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `tools` | List | Normalized MCP tool definitions for AI agents |
+| Output  | Type                  | Description                                                                                                      |
+| ------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `tools` | MCP capability anchor | Connect this port to an AI agent's **Connected MCP** input; the payload itself is not consumed as workflow data. |
 
 **Example use cases:**
-- Connect AI agents to AWS tools (CloudWatch, CloudTrail)
-- Expose custom MCP servers to autonomous agents
+
+- Expose selected saved servers to an AI agent
+- Build a reusable template that uses all enabled servers in each environment
 
 See the [MCP Library Guide](/mcp-library) for setup and available servers.

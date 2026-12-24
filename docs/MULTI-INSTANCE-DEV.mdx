@@ -24,6 +24,12 @@ just dev stop
 bun run dev:stop
 ```
 
+The `just` and Bun lines above are alternatives, not interchangeable lifecycle
+steps. The current `just dev` recipe requires a global PM2 executable and lets
+Compose derive the project name from `docker/`; the Bun wrapper uses the repo
+PM2 dependency and the explicit project `sentris`. Start, inspect, stop, and
+clean an environment with the same command family.
+
 ## How It Works
 
 - **One shared Docker infra stack**: Postgres, Temporal, Redpanda, Redis, MinIO, etc.
@@ -166,7 +172,11 @@ SENTRIS_INSTANCE=3 bun run dev
 SENTRIS_INSTANCE=3 just db-reset
 ```
 
-`just dev status` and `bun run dev status` show PM2 app state, shared Docker infrastructure state, and live runtime probes for the selected instance's frontend, backend liveness, backend readiness, and worker health endpoints. This catches the case where PM2 is already `online` but the app has not opened its HTTP port yet.
+`just dev status` shows PM2 app state and shared Docker infrastructure state.
+`bun run dev status` additionally runs live probes for the selected instance's
+frontend, backend liveness, backend readiness, and worker health endpoints.
+Use the Bun command when you need to detect an `online` PM2 process that has
+not opened its HTTP port yet.
 
 `just dev`, `bun run dev`, `just dev clean`, and `bun run dev clean` prune oversized PM2 logs for the selected instance before or after PM2 lifecycle actions. The default cap is 64MB per app log file (`sentris-{frontend,backend,worker}-N-{out,error}.log`). Override it for a local session with `SENTRIS_PM2_LOG_MAX_BYTES`.
 

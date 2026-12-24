@@ -1,0 +1,77 @@
+---
+title: 'Operator'
+description: 'Use the in-app AI operator to inspect, run, build, and improve security workflows'
+---
+
+Operator is a session-based assistant that can act on Sentris data through typed, auditable commands. It can inspect workflows, templates, runs, findings, and saved MCP capabilities; propose changes; launch work; and report recorded results.
+
+Each message starts a durable turn. Closing the browser or restarting an application process does not turn an in-progress action into an untracked chat request. The timeline streams the current step, approval requests, tool results, run progress, and terminal outcome.
+
+## Start a chat
+
+1. Open **Operator** from the application navigation.
+2. Choose a provider and model, then select a stored API-key secret. OpenAI, Gemini, Anthropic, and OpenRouter configurations are supported.
+3. Choose an approval mode.
+4. Select **Create session**, then describe the outcome you want.
+
+You can change the model or approval mode for future turns in an existing chat. A turn that has already started keeps the model configuration it began with.
+
+### Approval modes
+
+| Mode                 | Behavior                                                                                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ask for approval** | Reads and explicit low-risk execution continue automatically. Consequential changes pause with an approval card that shows the exact action before it runs. |
+| **Approve for me**   | Typed actions run without the additional approval pause. Their inputs, status, and results still appear in the session history.                             |
+
+Operator may also ask one focused question when a required target, value, or preference is missing. Answer in the inline question card to resume the same durable turn.
+
+## Useful journeys
+
+### Inspect or run an existing workflow
+
+Ask Operator to find the workflow first rather than guessing its ID. It can inspect the immutable workflow version and runtime-input contract, then launch the exact version you reviewed. Run cards expose live progress and link to the full run inspector.
+
+For a completed run, Operator can show recorded status, trace failures, findings, and artifacts. Artifact downloads and finding links come from typed run evidence, not links invented by the model.
+
+### Build or edit a workflow
+
+For common requests, Operator searches the maintained Template Library first. Otherwise it can build a freeform graph from the current component catalog.
+
+1. Operator creates a compile-checked, unsaved draft.
+2. Review the graph summary and diff.
+3. Select **Open in Builder** to continue editing the unsaved graph, or **Save version** to persist it as a new immutable workflow version. If validation fails, use **Revise with Operator** to request a corrected proposal.
+
+Existing workflows use small operations keyed by stable node and edge IDs. Applying a draft creates a new immutable version and rejects the change if the base version became stale while you were reviewing it.
+
+### Run a multi-step plan
+
+For a bounded request with several dependent actions, Operator can propose a three-to-eight-step plan. A proposal does not execute anything. Review the compact step list, then select **Run plan** or **Revise**.
+
+Plan steps run sequentially through the same typed action boundary as ordinary turns. A failed action stops later steps, and the completion message includes durable workflow or run links when relevant.
+
+### Retry or improve a run
+
+- **Retry** starts a new run using the original immutable workflow version and stored inputs.
+- **Input changes** creates a reviewable proposal for non-secret runtime values before starting a new run.
+- **Improve with Operator** proposes a bounded workflow edit, runs the candidate with comparable inputs and scope, and compares recorded outcomes.
+
+An improvement is never promoted automatically. Review the comparison and choose **Keep** to promote the exact tested candidate, or **Revise again** to continue from it. When workflow-specific success criteria are present, the comparison uses those deterministic criteria; otherwise it falls back to trace-failure evidence. Duration and raw finding totals remain observations rather than an AI quality score.
+
+### Investigate and triage findings
+
+Operator can list findings, open a finding from a run result, or continue from **Ask Operator** in the Findings detail sheet. Expanded run evidence shows the description, source evidence, and remediation text when those fields exist.
+
+Use **Edit triage** on a finding card to change status, assignee, or notes. The editor remains locked while the durable update is being recorded, preserves the draft if sending fails, and closes after refreshed canonical finding data confirms the change. Use **View all** to continue with run-scoped filters on the Findings page.
+
+## Sessions and recovery
+
+- One active turn runs per chat. Stop it before sending a different request.
+- Failed or cancelled turns can be retried from the chat without creating an unrelated session.
+- The session rail can be collapsed. Completed chats can be deleted; a chat with an active turn must be stopped or allowed to finish first.
+- Sessions and actions are scoped to the current user and organization. A saved MCP capability is also snapshotted for the turn that uses it.
+
+## Keep Operator grounded
+
+Give Operator the workflow, run, finding, package, repository, or target you mean. Prefer requests such as “inspect the latest failed run for Workflow X and summarize recorded evidence” over broad prompts with no target. When an action could change data, review its structured card rather than treating the surrounding prose as the authoritative payload.
+
+See [Workflow execution status](/workflows/execution-status), the [Template Library](/guides/template-library), and the [MCP Library](/mcp-library) for the underlying product surfaces.

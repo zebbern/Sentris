@@ -14,6 +14,7 @@ Sentris Flow provides a visual DSL and runtime for building, executing, and moni
 - **Isolated security runtimes** using ephemeral containers with per-run volume management.
 - **Unified telemetry streams** delivering terminal output, events, and logs via a low-latency SSE pipeline.
 - **Visual no-code builder** that compiles complex security graphs into an executable DSL.
+- **Durable AI operations** through Operator sessions and workflow-scoped agents with typed, auditable actions.
 
 ---
 
@@ -27,17 +28,18 @@ The easiest way to run Sentris Flow on your own infrastructure:
 
 For teams requiring data residency and air-gapped security orchestrations. This setup runs the full stack (Frontend, Backend, Worker, and Infrastructure).
 
-**Prerequisites:**
+**Prerequisite:** [Docker with Compose v2](https://www.docker.com/).
 
-- **[docker](https://www.docker.com/)** - For running the application and security components
-- **[just](https://github.com/casey/just)** - Command runner for simplified workflows
-- **curl** and **jq** - For fetching release information
+Create `self-hosted.env` from the required configuration in the
+[self-hosting guide](docs/self-hosting.mdx), then start the pinned release:
 
 ```bash
-# Clone and start the latest stable release
 git clone https://github.com/zebbern/Sentris.git
 cd Sentris
-just prod start-latest
+docker compose \
+  --env-file self-hosted.env \
+  -f docker/docker-compose.full.yml \
+  up -d --pull always --wait
 ```
 
 Access the studio at `http://localhost`.
@@ -73,7 +75,7 @@ bun run dev:stop    # Compatibility alias for bun run dev stop
 bun run dev:fe      # Frontend-only dev (no Docker needed)
 ```
 
-> **Advanced:** `bun run dev` and `just dev` both support multi-instance development and active instance env files. `just dev` also handles Clerk auth auto-detection and TLS certificate generation. See the [Multi-Instance Guide](docs/MULTI-INSTANCE-DEV.mdx) for details.
+> **Advanced:** `bun run dev` and `just dev` both support multi-instance development and active instance env files. The current `just` recipe requires a global PM2 executable and uses a different Compose project name, so do not mix its lifecycle commands with the Bun wrapper. See the [Multi-Instance Guide](docs/MULTI-INSTANCE-DEV.mdx) for details.
 
 ---
 
@@ -81,7 +83,7 @@ bun run dev:fe      # Frontend-only dev (no Docker needed)
 
 ### Integrated Tooling
 
-34 security components wrapping industry-standard open-source tools:
+Security components wrap industry-standard open-source tools while keeping their native capabilities available:
 
 - **Discovery & Recon**: `Subfinder`, `Amass`, `DNSX`, `Naabu`, `HTTPx`, `Katana`, `theHarvester`, `ShuffleDNS`
 - **Vulnerability Scanning**: `Nuclei`, `Trivy`, `Semgrep`, `OpenGrep`, `CodeQL`, `Jazzer.js`, `Checkov`, `TestSSL`
@@ -93,10 +95,16 @@ bun run dev:fe      # Frontend-only dev (no Docker needed)
 
 ### Template Library
 
-- **30 live-validated security workflow templates** focused on bug bounty recon, takeover triage, exposed services, repository risk, secrets, and CVE/dependency research.
+- **Maintained security workflow templates** focused on bug bounty recon, takeover triage, exposed services, repository risk, secrets, and CVE/dependency research.
 - **One-click deployment**: Browse, preview, and create workflows from templates instantly.
-- **Community publishing**: Share your workflows as templates via GitHub PR with automatic secret sanitization.
+- **Community publishing**: Validate and sanitize workflows before contributing them to the template catalog.
 - **Maintainer preflight**: Run `bun run template-library:check` before changing templates, then `bun run template-library:verify` before handoff. These use the validation ledger and focused template tests, so unchanged templates are not rerun.
+
+### Operator and Findings
+
+- **In-app Operator**: Inspect, build, run, retry, and improve workflows through durable chat turns with typed actions and an optional approval gate.
+- **Recorded run evidence**: Review run state, trace failures, findings, and artifacts without relying on an AI-generated summary as the source of truth.
+- **Canonical finding triage**: Filter findings across runs, inspect raw observation data, and manage status, assignee, severity override, notes, tickets, and audit history.
 
 ### Advanced Orchestration
 
@@ -107,9 +115,9 @@ bun run dev:fe      # Frontend-only dev (no Docker needed)
 
 ### MCP Integration
 
-- **MCP Library**: Centralized MCP server management with multi-server selection and automatic tool registration
-- **Built-in MCP Servers**: AWS CloudTrail, CloudWatch, and Filesystem support out-of-the-box
-- **Seamless Tool Discovery**: AI Agents automatically discover and use MCP tools via standardized contracts
+- **Saved-server library**: Add or import MCP servers, test them, and browse the latest validated tools, resources, resource templates, and prompts.
+- **Run-scoped capabilities**: Workflows select the servers and tools exposed to an AI Agent for that immutable run.
+- **Durable agent execution**: Model steps and MCP operations are checkpointed through Temporal so completed work can survive worker restarts and continue across bounded follow-up turns.
 
 ---
 
@@ -122,7 +130,7 @@ Sentris Flow is designed for enterprise-grade durability and horizontal scalabil
 - **Execution Plane (Worker)**: Stateless agents that pull tasks from Temporal and execute tool-bound activities in isolated runtimes.
 - **Monitoring (SSE/Loki)**: Real-time telemetry pipeline for deterministic execution visibility.
 
-Learn more about our design decisions and system components in the **[Architecture Deep-dive](/docs/architecture.mdx)**.
+Learn more about our design decisions and system components in the **[Architecture Deep-dive](docs/architecture.mdx)**.
 
 - **[Documentation](https://github.com/zebbern/Sentris/tree/main/docs)** — Full guides on component development and deployment.
 

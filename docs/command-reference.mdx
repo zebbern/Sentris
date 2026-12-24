@@ -1,9 +1,15 @@
 ---
-title: "Command Reference"
-description: "Complete reference for just commands and development utilities"
+title: 'Command Reference'
+description: 'Complete reference for just commands and development utilities'
 ---
 
 Sentris Flow uses [just](https://github.com/casey/just) as its command runner. Run `just` or `just help` to see all available commands.
+
+The current `just dev` recipes invoke a global `pm2` executable and let Docker
+Compose derive its project name from the `docker/` directory. The Bun lifecycle
+uses the repository PM2 dependency and the explicit Compose project `sentris`.
+Use one lifecycle frontend consistently for start, status, stop, and clean;
+mixing the two does not reliably address the same Compose project.
 
 If `just` is unavailable, the cross-platform `bun run instance`, `bun run dev [start|stop|logs|status|clean]`, and `bun run dev:stop` scripts cover the common local lifecycle commands and respect `SENTRIS_INSTANCE` / `.sentris-instance`. When no active instance has been selected, these tools initialize `.sentris-instance` to `0` before resolving ports, app names, or local databases. `bun run dev` also initializes or repairs the active instance env files before PM2 starts.
 The legacy `bun run dev:infra`, `bun run dev:stack`, and `bun run dev:stack:stop` aliases delegate to those same scripts.
@@ -22,6 +28,7 @@ just init
 ```
 
 Sets up the development environment:
+
 - Installs dependencies with Bun
 - Creates environment files from examples (`backend/.env`, `worker/.env`, `frontend/.env`)
 
@@ -36,6 +43,7 @@ just dev
 ```
 
 Starts the full development environment with hot-reload:
+
 - Checks for environment files
 - Starts Docker infrastructure (Postgres, Temporal, MinIO, Redis, Loki, OpenSearch, Redpanda)
 - Waits for services to be ready
@@ -44,13 +52,16 @@ Starts the full development environment with hot-reload:
 
 **Auth mode auto-detection:** If `CLERK_SECRET_KEY` is set in `backend/.env`, secure mode is enabled (Clerk auth + OpenSearch Security). Otherwise, local auth mode is used.
 
-**Access points (all via nginx on port 80):**
+**Default development instance:**
 | Service | URL |
 |---------|-----|
-| Frontend | http://localhost/ |
-| Backend API | http://localhost/api/ |
+| Frontend | http://localhost:5173/ |
+| Backend API | http://localhost:3211/api/v1/ |
+| Nginx auth gate | http://localhost/ |
 | Analytics | http://localhost/analytics/ |
 | Temporal UI | http://localhost:8081 |
+
+Instance N adds `N*100` to the frontend and backend ports. Run `bun run instance show` before testing an active instance.
 
 ### Stop Development
 
@@ -58,7 +69,8 @@ Starts the full development environment with hot-reload:
 just dev stop
 ```
 
-Stops all PM2 processes and Docker infrastructure.
+Stops the selected instance's PM2 processes. When the selected instance is 0,
+it also stops the shared Docker infrastructure.
 
 ### View Logs
 
@@ -78,13 +90,17 @@ Shows status of PM2 processes and Docker containers.
 
 ### Clean Development
 
-<Danger>This deletes all data.</Danger>
+<Danger>
+  With active instance 0, this removes the shared infrastructure volumes and deletes their data.
+</Danger>
 
 ```bash
 just dev clean
 ```
 
-Stops PM2 processes, removes Docker infrastructure and volumes.
+For active instance 0, stops the PM2 processes and removes shared Docker
+infrastructure and volumes. For a nonzero instance, it stops only that
+instance's PM2 apps; its database remains in the shared PostgreSQL volume.
 
 ---
 
@@ -96,15 +112,20 @@ Stops PM2 processes, removes Docker infrastructure and volumes.
 just prod
 ```
 
-Starts the production environment using Docker Compose. Auto-detects security mode: if TLS certs exist in `docker/certs/`, secure mode with multitenancy is enabled.
+`just prod` starts the standard all-in-one Docker Compose stack only when no
+TLS certificate is present. Do not use it after generating
+`docker/certs/root-ca.pem`: that secure branch currently applies an
+infrastructure-only overlay and does not include backend, frontend, or worker
+services. Use the explicit environment-file workflow in the
+[self-hosting guide](/self-hosting) for production.
 
 **Access points (all via nginx on port 80):**
 | Service | URL |
 |---------|-----|
 | Frontend | http://localhost/ |
-| Backend API | http://localhost/api/ |
+| Backend API | http://localhost/api/v1/ |
 | Analytics | http://localhost/analytics/ |
-| Temporal UI | http://localhost:8081 |
+| Temporal UI | Internal only (no host port is published) |
 
 ### Start Latest Release
 
@@ -114,6 +135,11 @@ just prod start-latest
 
 Fetches the latest release from GitHub, pulls matching GHCR images, and starts production.
 
+This wrapper does not load `self-hosted.env`. It is usable only when the full
+Compose requirements are already exported and no `docker/certs/root-ca.pem`
+selects the incomplete security-overlay branch. Prefer the explicit command in
+the [self-hosting guide](/self-hosting).
+
 ### Build and Start
 
 ```bash
@@ -121,6 +147,8 @@ just prod build
 ```
 
 Builds Docker images and starts the production environment.
+
+The same environment and TLS-overlay limitations as **Start Production** apply.
 
 ### Stop Production
 
@@ -156,9 +184,6 @@ just prod clean
 
 Stops containers, removes volumes, and prunes Docker system.
 
-
----
-
 ## Infrastructure Commands
 
 ### Start Infrastructure
@@ -168,6 +193,7 @@ just infra up
 ```
 
 Starts only the infrastructure containers:
+
 - PostgreSQL
 - Temporal
 - MinIO
@@ -198,7 +224,7 @@ Streams logs from infrastructure containers.
 just infra clean
 ```
 
-Stops infrastructure and removes all volumes. 
+Stops infrastructure and removes all volumes.
 
 <Danger>This deletes all data.</Danger>
 
@@ -213,9 +239,9 @@ just status
 ```
 
 Comprehensive status check showing:
+
 - PM2 services
 - Infrastructure containers
-- Runtime health endpoints for the active instance
 - Production containers
 
 ### Reset Database
@@ -226,9 +252,7 @@ just db-reset
 
 Drops and recreates the active instance database (`sentris_instance_N`), then runs migrations. The instance is resolved from `SENTRIS_INSTANCE`, then `.sentris-instance`, initializing `.sentris-instance` to `0` if missing. **This deletes all data for that instance.**
 
-<Warning>
-  This command requires PostgreSQL to be running (`just dev` or `just infra up`).
-</Warning>
+<Warning>This command requires PostgreSQL to be running (`just dev` or `just infra up`).</Warning>
 
 ### Build Images Only
 
@@ -346,39 +370,39 @@ For `init`, `update`, and `show`, omitting `N` uses `SENTRIS_INSTANCE`, then `.s
 
 ## Quick Reference
 
-| Command | Description |
-|---------|-------------|
-| `just init` | Initialize environment |
-| `just dev` | Start development (auto-detects auth mode) |
-| `just dev stop` | Stop development |
-| `just dev logs` | View dev logs |
-| `just dev status` | Check dev status |
-| `just dev clean` | Clean dev data |
-| `just prod` | Start production (auto-detects security) |
-| `just prod build` | Build and start production |
-| `just prod start-latest` | Download latest release and start |
-| `just prod stop` | Stop production |
-| `just prod logs` | View production logs |
-| `just prod clean` | Clean production data |
-| `just prod-images` | Start with prebuilt GHCR images |
-| `just prod-images build-test` | Build generic local production test images |
-| `just generate-certs` | Generate TLS certificates |
-| `just security-init` | Initialize OpenSearch security |
-| `just hash-password` | Generate BCrypt password hash |
-| `just infra up` | Start infrastructure |
-| `just infra down` | Stop infrastructure |
-| `just infra logs` | View infrastructure logs |
-| `just infra clean` | Clean infrastructure data |
-| `just instance show` | Show active instance |
-| `just instance use N` | Set active instance |
-| `bun run instance show` | Show active instance without `just` |
-| `bun run instance use N` | Set active instance without `just` |
-| `just instance-init [N]` | Init instance env files |
-| `just instance-env ...` | Manage instance env files |
-| `just status` | Show all status |
-| `just db-reset` | Reset active instance database |
-| `just build` | Build images |
-| `just help` | Show help |
+| Command                       | Description                                      |
+| ----------------------------- | ------------------------------------------------ |
+| `just init`                   | Initialize environment                           |
+| `just dev`                    | Start development (auto-detects auth mode)       |
+| `just dev stop`               | Stop development                                 |
+| `just dev logs`               | View dev logs                                    |
+| `just dev status`             | Check dev status                                 |
+| `just dev clean`              | Clean shared data only for active instance 0     |
+| `just prod`                   | Legacy wrapper; use the self-hosting guide       |
+| `just prod build`             | Legacy build wrapper with the same limitations   |
+| `just prod start-latest`      | Legacy release wrapper with the same limitations |
+| `just prod stop`              | Stop production                                  |
+| `just prod logs`              | View production logs                             |
+| `just prod clean`             | Clean production data                            |
+| `just prod-images`            | Start with prebuilt GHCR images                  |
+| `just prod-images build-test` | Build generic local production test images       |
+| `just generate-certs`         | Generate TLS certificates                        |
+| `just security-init`          | Initialize OpenSearch security                   |
+| `just hash-password`          | Generate BCrypt password hash                    |
+| `just infra up`               | Start infrastructure                             |
+| `just infra down`             | Stop infrastructure                              |
+| `just infra logs`             | View infrastructure logs                         |
+| `just infra clean`            | Clean infrastructure data                        |
+| `just instance show`          | Show active instance                             |
+| `just instance use N`         | Set active instance                              |
+| `bun run instance show`       | Show active instance without `just`              |
+| `bun run instance use N`      | Set active instance without `just`               |
+| `just instance-init [N]`      | Init instance env files                          |
+| `just instance-env ...`       | Manage instance env files                        |
+| `just status`                 | Show all status                                  |
+| `just db-reset`               | Reset active instance database                   |
+| `just build`                  | Build images                                     |
+| `just help`                   | Show help                                        |
 
 ---
 
@@ -386,10 +410,10 @@ For `init`, `update`, and `show`, omitting `N` uses `SENTRIS_INSTANCE`, then `.s
 
 The `just init` command creates these environment files:
 
-| File | Purpose |
-|------|---------|
-| `backend/.env` | Backend API configuration |
-| `worker/.env` | Worker configuration |
-| `frontend/.env` | Frontend configuration |
+| File            | Purpose                   |
+| --------------- | ------------------------- |
+| `backend/.env`  | Backend API configuration |
+| `worker/.env`   | Worker configuration      |
+| `frontend/.env` | Frontend configuration    |
 
 Each file is created from its corresponding `.env.example` template.
